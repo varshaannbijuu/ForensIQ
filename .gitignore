@@ -1,0 +1,34 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Forensic evidence and test data
+data/
+/evidence/
+*.E01
+*.E02
+*.dd
+*.raw
+*.img
+*.aff
+*.aff4
+
+# Databases and indexes
+*.db
+*.sqlite
+*.sqlite3
+index/
+
+# Generated reports and temporary files
+reports/
+temp/
+tmp/
