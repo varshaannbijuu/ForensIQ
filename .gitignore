@@ -1,3 +1,4 @@
+
 # Python virtual environment
 .venv/
 venv/
@@ -6,6 +7,7 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
 
 # Environment variables and secrets
 .env
@@ -32,3 +34,16 @@ index/
 reports/
 temp/
 tmp/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# IDE and editor files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
