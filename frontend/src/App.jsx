@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import "./App.css";
 
@@ -8,7 +7,6 @@ function formatDate(value) {
   if (!value) return "Not available";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Not available";
 
   return (
@@ -26,28 +24,12 @@ function formatDate(value) {
 }
 
 function formatFileSize(bytes) {
-  if (bytes === null || bytes === undefined) {
-    return "Not available";
-  }
-
+  if (bytes === null || bytes === undefined) return "Not available";
   return `${Number(bytes).toLocaleString("en-IN")} bytes`;
-}
-
-function parseClassification(value) {
-  if (!value) return {};
-
-  if (typeof value === "object") return value;
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
 }
 
 function parseObject(value) {
   if (!value) return {};
-
   if (typeof value === "object") return value;
 
   try {
@@ -62,6 +44,7 @@ function App() {
   const [evidence, setEvidence] = useState([]);
   const [history, setHistory] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [folderEvidenceIds, setFolderEvidenceIds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
@@ -75,13 +58,12 @@ function App() {
       ]);
 
       if (!evidenceResponse.ok || !historyResponse.ok) {
-        throw new Error("Could not load backend data");
+        throw new Error("Could not load backend data.");
       }
 
       const evidenceData = await evidenceResponse.json();
       const historyData = await historyResponse.json();
 
-      // The backend endpoints return arrays directly.
       const records = Array.isArray(evidenceData)
         ? evidenceData
         : evidenceData.evidence || [];
@@ -96,16 +78,14 @@ function App() {
       setSelected((previous) => {
         if (!previous?.evidence_id) return previous;
 
-        const updated = records.find(
-          (item) => item.evidence_id === previous.evidence_id
+        return (
+          records.find(
+            (item) => item.evidence_id === previous.evidence_id
+          ) || previous
         );
-
-        return updated || previous;
       });
     } catch (error) {
-      setMessage(
-        "Cannot connect to backend. Check that FastAPI is running."
-      );
+      setMessage("Cannot connect to backend. Check that FastAPI is running.");
       setMessageType("error");
     }
   }
@@ -116,7 +96,6 @@ function App() {
 
   async function uploadFile(event) {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     setLoading(true);
@@ -135,41 +114,110 @@ function App() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.detail || "Upload failed");
+        throw new Error(result.detail || "Upload failed.");
       }
 
-      // Handle duplicate upload separately.
-      if (result.duplicate_detected === true) {
+      if (result.duplicate_detected) {
         const existing = result.existing_records?.[0];
 
         setMessage(
-          `DUPLICATE EVIDENCE DETECTED: ${file.name}. ` +
-          `Identical content already exists in the database.` +
-          (existing
-            ? ` Existing evidence ID: ${existing.evidence_id}`
-            : "")
+          `Duplicate evidence detected: ${file.name}. ` +
+          (existing ? `Existing evidence ID: ${existing.evidence_id}` : "")
         );
-
         setMessageType("warning");
-
-        // Do not select or register the duplicate as new evidence.
-        await loadData();
-        return;
+      } else {
+        setMessage(`Successfully processed ${result.file_name}.`);
+        setMessageType("success");
       }
 
-      setMessage(`Successfully processed ${result.file_name}`);
-      setMessageType("success");
+      await loadData();
 
-      setSelected({
-        ...result,
-        metadata: result.metadata,
-        classification: result.classification,
-        extraction: result.extraction,
+      if (!result.duplicate_detected) {
+        setSelected({
+          ...result,
+          extracted_content: result.extraction?.content || "",
+        });
+        setActiveTab("Extract");
+      }
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    } finally {
+      setLoading(false);
+      event.target.value = "";
+    }
+  }
+
+  async function uploadFolder(event) {
+    const files = Array.from(event.target.files || []);
+
+    if (files.length === 0) return;
+
+    setLoading(true);
+    setMessage(`Uploading and processing ${files.length} folder files...`);
+    setMessageType("info");
+
+    try {
+      const formData = new FormData();
+
+      files.forEach((file) => {
+        formData.append("files", file);
+
+        formData.append(
+          "relative_paths",
+          file.webkitRelativePath || file.name
+        );
       });
 
-      setActiveTab("Extract");
+      const response = await fetch(`${API}/api/upload-folder`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.detail || "Folder upload failed.");
+      }
+
+      const uploadedIds = (result.processed_files || [])
+        .map((file) => file.evidence_id)
+        .filter(Boolean);
+
+      setFolderEvidenceIds(uploadedIds);
+
+      setMessage(
+        `Folder processing completed. ` +
+        `${result.files_processed} processed, ` +
+        `${result.duplicates_detected} duplicates, ` +
+        `${result.files_failed} failed.`
+      );
+
+      setMessageType(
+        result.files_failed > 0 || result.duplicates_detected > 0
+          ? "warning"
+          : "success"
+      );
 
       await loadData();
+
+      if (uploadedIds.length > 0) {
+        const refreshed = await fetch(`${API}/api/evidence`);
+        const records = await refreshed.json();
+
+        const firstFile = records.find(
+          (item) => item.evidence_id === uploadedIds[0]
+        );
+
+        if (firstFile) {
+          setSelected(firstFile);
+          setActiveTab("Extract");
+        }
+      }
+
+      if (result.failed_files?.length > 0) {
+        console.error("Files that failed processing:", result.failed_files);
+      }
     } catch (error) {
       setMessage(error.message);
       setMessageType("error");
@@ -195,7 +243,7 @@ function App() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.detail || "Verification failed");
+        throw new Error(result.detail || "Verification failed.");
       }
 
       setSelected((previous) => ({
@@ -237,13 +285,14 @@ function App() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.detail || "Folder scan failed");
+        throw new Error(result.detail || "Folder scan failed.");
       }
 
       setMessage(
         `Scan complete: ${result.files_processed} processed, ` +
-        `${result.files_failed} failed`
+        `${result.files_failed} failed.`
       );
+
       setMessageType("success");
 
       await loadData();
@@ -255,12 +304,20 @@ function App() {
     }
   }
 
+  function selectEvidence(item) {
+    setSelected(item);
+    setActiveTab("Extract");
+  }
+
   const visibleEvidence = evidence.filter((item) =>
     item.file_name?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const extracted = selected?.extracted_content;
+  const folderEvidence = evidence.filter((item) =>
+    folderEvidenceIds.includes(item.evidence_id)
+  );
 
+  const extracted = selected?.extracted_content;
   const extractionObject = parseObject(extracted);
 
   const extractionText =
@@ -272,7 +329,7 @@ function App() {
     selected?.metadata || selected?.metadata_json
   );
 
-  const classification = parseClassification(
+  const classification = parseObject(
     selected?.classification || selected?.file_type
   );
 
@@ -282,7 +339,6 @@ function App() {
       <header className="topbar">
         <div className="brand">
           <div className="brand-icon">F</div>
-
           <div>
             <h1>ForensIQ</h1>
             <span>Digital Forensics Intelligence Platform</span>
@@ -316,7 +372,7 @@ function App() {
                     ? "selected"
                     : ""
                 }`}
-                onClick={() => setSelected(item)}
+                onClick={() => selectEvidence(item)}
               >
                 <span className="file-icon">▤</span>
                 <span className="file-name">{item.file_name}</span>
@@ -363,24 +419,67 @@ function App() {
           <section className="upload-panel">
             <div className="upload-symbol">↑</div>
 
-            <div>
+            <div className="upload-description">
               <h3>Import Evidence</h3>
               <p>
-                Select a file to calculate its hash, extract metadata and
-                content.
+                Upload an individual file or an entire evidence folder.
               </p>
             </div>
 
-            <label className="upload-button">
-              {loading ? "Processing..." : "Choose file"}
+            <div className="upload-actions">
+              <details className="upload-dropdown">
+                <summary className="upload-dropdown-trigger">
+                  <span>
+                    {loading ? "Processing..." : "Upload Evidence"}
+                  </span>
 
-              <input
-                type="file"
-                hidden
-                onChange={uploadFile}
-                disabled={loading}
-              />
-            </label>
+                  <svg
+                    className="upload-chevron"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </summary>
+
+                <div className="upload-dropdown-menu">
+
+                  <label className="upload-dropdown-option">
+                    <span>Upload Folder</span>
+
+                    <input
+                      type="file"
+                      hidden
+                      multiple
+                      webkitdirectory=""
+                      directory=""
+                      onChange={uploadFolder}
+                      disabled={loading}
+                    />
+                  </label>
+
+                  <div className="upload-dropdown-divider"></div>
+
+                  <label className="upload-dropdown-option">
+                    <span>Upload Single File</span>
+
+                    <input
+                      type="file"
+                      hidden
+                      onChange={uploadFile}
+                      disabled={loading}
+                    />
+                  </label>
+
+                </div>
+              </details>
+            </div>
           </section>
 
           {message && (
@@ -410,7 +509,7 @@ function App() {
                 <div className="welcome-icon">⌕</div>
                 <h3>Select evidence to begin</h3>
                 <p>
-                  Choose a file from the explorer or import new evidence.
+                  Upload a folder or choose a file from the evidence explorer.
                 </p>
               </div>
             ) : (
@@ -435,7 +534,7 @@ function App() {
                     <h4>Extracted Content</h4>
 
                     <pre>
-                      {extractionText || "No extracted text available."}
+                      {extractionText || "No extracted text available for this file."}
                     </pre>
 
                     {selected.sha256 && (
@@ -459,17 +558,13 @@ function App() {
                 {activeTab === "Metadata" && (
                   <div className="metadata-section">
 
-                    <h4 className="metadata-title">
-                      FILE CLASSIFICATION
-                    </h4>
+                    <h4 className="metadata-title">FILE CLASSIFICATION</h4>
 
                     <div className="metadata-grid">
-
                       <div className="metadata-item">
                         <span>Filename Extension</span>
                         <strong>
-                          {classification.extension ||
-                            metadata.extension || "N/A"}
+                          {classification.extension || metadata.extension || "N/A"}
                         </strong>
                       </div>
 
@@ -483,8 +578,7 @@ function App() {
                       <div className="metadata-item">
                         <span>MIME Type</span>
                         <strong>
-                          {classification.mime_type ||
-                            metadata.mime_type_guess || "N/A"}
+                          {classification.mime_type || metadata.mime_type_guess || "N/A"}
                         </strong>
                       </div>
 
@@ -511,20 +605,18 @@ function App() {
                               : "success-text"
                           }
                         >
-                          {classification.extension_mismatch
+                          {classification.extension_mismatch === true
                             ? "Yes - Mismatch detected"
                             : classification.extension_mismatch === false
                               ? "No mismatch detected"
                               : "Not available"}
                         </strong>
                       </div>
-
                     </div>
 
                     <h4 className="metadata-title">FILE INFORMATION</h4>
 
                     <div className="metadata-grid">
-
                       <div className="metadata-item">
                         <span>File Name</span>
                         <strong>
@@ -570,13 +662,11 @@ function App() {
                             : metadata.is_file ? "Yes" : "No"}
                         </strong>
                       </div>
-
                     </div>
 
                     <h4 className="metadata-title">FILE TIMESTAMPS</h4>
 
                     <div className="metadata-grid">
-
                       <div className="metadata-item">
                         <span>Created Time</span>
                         <strong>{formatDate(metadata.created_time)}</strong>
@@ -594,18 +684,14 @@ function App() {
 
                       <div className="metadata-item">
                         <span>Metadata Changed Time</span>
-                        <strong>
-                          {formatDate(metadata.metadata_changed_time)}
-                        </strong>
+                        <strong>{formatDate(metadata.metadata_changed_time)}</strong>
                       </div>
-
                     </div>
 
                     <details className="technical-details">
                       <summary>Advanced forensic metadata</summary>
 
                       <div className="metadata-grid">
-
                         <div className="metadata-item">
                           <span>Creation Time Source</span>
                           <strong>
@@ -640,7 +726,6 @@ function App() {
                             {metadata.accessed_timestamp ?? "Not available"}
                           </strong>
                         </div>
-
                       </div>
 
                       <p className="metadata-note">
@@ -651,7 +736,6 @@ function App() {
                         establish when an event occurred.
                       </p>
                     </details>
-
                   </div>
                 )}
 
@@ -668,11 +752,47 @@ function App() {
                     </p>
                   </div>
                 )}
-
               </>
             )}
-
           </section>
+
+          <section className="content-panel folder-files-panel">
+            <div className="evidence-heading">
+              <div>
+                <span className="eyebrow">FOLDER UPLOAD</span>
+                <h3>Uploaded Folder Files</h3>
+              </div>
+
+              <span>{folderEvidence.length} files</span>
+            </div>
+
+            {folderEvidence.length === 0 ? (
+              <p className="empty-text">
+                No folder files uploaded in this session yet.
+              </p>
+            ) : (
+              <div className="file-list folder-file-list">
+                {folderEvidence.map((item) => (
+                  <button
+                    key={item.evidence_id}
+                    className={`file-item ${
+                      selected?.evidence_id === item.evidence_id
+                        ? "selected"
+                        : ""
+                    }`}
+                    onClick={() => selectEvidence(item)}
+                  >
+                    <span className="file-icon">▤</span>
+                    <span className="file-name">{item.file_name}</span>
+                    <span className="folder-file-status">
+                      {item.integrity_status || "Registered"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
         </main>
 
         <aside className="history-panel">
@@ -684,12 +804,8 @@ function App() {
                 <span className="history-dot"></span>
 
                 <div>
-                  <strong>
-                    {entry.action?.replaceAll("_", " ")}
-                  </strong>
-
+                  <strong>{entry.action?.replaceAll("_", " ")}</strong>
                   <p>{entry.details}</p>
-
                   <time>{formatDate(entry.timestamp)}</time>
                 </div>
               </div>
