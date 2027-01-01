@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 
 const API = "http://127.0.0.1:8000";
@@ -49,8 +49,12 @@ function App() {
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
   const [search, setSearch] = useState("");
+  const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [retrievalResponse, setRetrievalResponse] = useState(null);
+  const [retrievalLoading, setRetrievalLoading] = useState(false);
+  const [indexLoading, setIndexLoading] = useState(false);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
       const [evidenceResponse, historyResponse] = await Promise.all([
         fetch(`${API}/api/evidence`),
@@ -84,15 +88,22 @@ function App() {
           ) || previous
         );
       });
-    } catch (error) {
+    } catch {
       setMessage("Cannot connect to backend. Check that FastAPI is running.");
       setMessageType("error");
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) return loadData();
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadData]);
 
   async function uploadFile(event) {
     const file = event.target.files?.[0];
@@ -304,6 +315,44 @@ function App() {
     }
   }
 
+  async function rebuildSearchIndex() {
+    setIndexLoading(true);
+    try {
+      const response = await fetch(`${API}/api/search/rebuild`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Could not build the search index.");
+      setMessage(`Local lexical index ready: ${result.indexed_chunks} chunks.`);
+      setMessageType("success");
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    } finally {
+      setIndexLoading(false);
+    }
+  }
+
+  async function runEvidenceSearch(event) {
+    event.preventDefault();
+    if (!retrievalQuery.trim()) return;
+    setRetrievalLoading(true);
+    setRetrievalResponse(null);
+    try {
+      const response = await fetch(`${API}/api/search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: retrievalQuery, limit: 10 }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Evidence search failed.");
+      setRetrievalResponse(result);
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    } finally {
+      setRetrievalLoading(false);
+    }
+  }
+
   function selectEvidence(item) {
     setSelected(item);
     setActiveTab("Extract");
@@ -407,13 +456,10 @@ function App() {
               <p>Manage, inspect and analyse digital evidence locally.</p>
             </div>
 
-            <button
-              className="scan-button"
-              onClick={scanFolder}
-              disabled={loading}
-            >
-              ↻ Scan folder
-            </button>
+            <div className="upload-actions">
+              <button className="scan-button" onClick={() => setActiveTab("Search")}>Search evidence</button>
+              <button className="scan-button" onClick={scanFolder} disabled={loading}>↻ Scan folder</button>
+            </div>
           </div>
 
           <section className="upload-panel">
@@ -504,7 +550,60 @@ function App() {
 
           <section className="content-panel">
 
-            {!selected ? (
+            {activeTab === "Search" ? (
+              <div className="result-block">
+                <div className="evidence-heading">
+                  <div>
+                    <span className="eyebrow">LOCAL RETRIEVAL</span>
+                    <h3>Search evidence</h3>
+                  </div>
+                  <button className="verify-button" onClick={rebuildSearchIndex} disabled={indexLoading}>
+                    {indexLoading ? "Building index..." : "Build / rebuild index"}
+                  </button>
+                </div>
+                <form onSubmit={runEvidenceSearch} className="search-form">
+                  <input
+                    className="search-input"
+                    aria-label="Evidence query"
+                    placeholder="English, Malayalam, Manglish, or an identifier"
+                    value={retrievalQuery}
+                    onChange={(event) => setRetrievalQuery(event.target.value)}
+                  />
+                  <button className="verify-button" disabled={retrievalLoading || !retrievalQuery.trim()}>
+                    {retrievalLoading ? "Searching..." : "Search"}
+                  </button>
+                </form>
+                {retrievalResponse && (
+                  <>
+                    <p>Classified as <strong>{retrievalResponse.classification?.query_class}</strong>. Ranking: {retrievalResponse.ranking}.</p>
+                    {Object.entries(retrievalResponse.branches || {}).filter(([, status]) => status !== "available").map(([branch, status]) => (
+                      <p className="muted" key={branch}>{branch}: {status}</p>
+                    ))}
+                    {retrievalResponse.results?.length ? retrievalResponse.results.map((result) => (
+                      <article className="metadata-item" key={result.chunk_id}>
+                        <div className="evidence-heading">
+                          <strong>{result.file_name}</strong>
+                          <button
+                            className="verify-button"
+                            onClick={() => {
+                              const record = evidence.find((item) => item.evidence_id === result.evidence_id);
+                              if (record) selectEvidence(record);
+                            }}
+                          >Open evidence</button>
+                        </div>
+                        <p>{result.chunk_text}</p>
+                        <small>
+                          Evidence {result.evidence_id} · Chunk {result.chunk_id} · SHA-256 {result.file_sha256}
+                          {result.page_number ? ` · Page ${result.page_number}` : ""}
+                          {result.message_number ? ` · Message ${result.message_number}` : ""}
+                        </small>
+                        <p className="muted">Method: {result.retrieval_method} · RRF/weighted score: {Number(result.final_score).toFixed(4)} · Character offsets: {result.char_offset_start}–{result.char_offset_end}</p>
+                      </article>
+                    )) : <p className="muted">No matching evidence chunks. Build or rebuild the index after importing evidence.</p>}
+                  </>
+                )}
+              </div>
+            ) : !selected ? (
               <div className="welcome">
                 <div className="welcome-icon">⌕</div>
                 <h3>Select evidence to begin</h3>
@@ -739,7 +838,7 @@ function App() {
                   </div>
                 )}
 
-                {["Search", "Query", "Summary"].includes(activeTab) && (
+                {["Query", "Summary"].includes(activeTab) && (
                   <div className="welcome">
                     <h3>{activeTab} module</h3>
                     <p>

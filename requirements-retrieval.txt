@@ -1,0 +1,6 @@
+# Optional local retrieval dependencies. Install before model acquisition/offline deployment.
+# These are deliberately separate from the evidence-management runtime requirements.
+faiss-cpu
+FlagEmbedding
+sentence-transformers
+ai4bharat-transliteration

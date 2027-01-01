@@ -41,6 +41,9 @@ All routes use JSON. Validation failures use 422, missing records use 404, and u
 | `GET /api/evidence/{evidence_id}/extractions` | Extraction records, including parser metadata |
 | `GET /api/evidence/{evidence_id}/chunks` | Chunks with code-point offset convention |
 | `GET /api/evidence/{evidence_id}/provenance` | Evidence contract (including explicit `case_id: null` when unassigned) and validated extraction/chunk envelopes |
+| `POST /api/search/rebuild` | Create missing chunks from extraction records and rebuild Unicode61 BM25 plus FTS5 trigram indexes |
+| `POST /api/search/rebuild-vectors` | Build an optional local FAISS index (`bge-m3` default); returns 503 when dependencies or model files are unavailable |
+| `POST /api/search` | Search with `{ "query": "...", "limit": 10, "ranking": "rrf" }`; experimental weighted mode requires explicit non-negative branch weights |
 
 Upload form fields accept optional `case_id`. Folder scanning is disabled unless `FORENSIQ_SCAN_ROOTS` contains one or more authorized root directories separated by the platform path separator. Resolved scan targets must remain within one of those roots.
 

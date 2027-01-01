@@ -1,32 +1,47 @@
 # ForensIQ project status
 
-## Phase 1 — Repository audit
+## Phase 1 — Audit
 
-**PASS WITH LIMITATIONS.** Existing FastAPI/SQLite and React/Vite evidence intake prototype audited. No tests existed. Python syntax and API import passed. Frontend lint/build could not run because the local frontend executables were unavailable.
+**PASS WITH LIMITATIONS.** Existing FastAPI/SQLite evidence-management prototype and React/Vite frontend were inspected. No automated tests existed at the start. Frontend lint/build were unavailable because frontend packages are not installed in the project environment.
 
-## Phase 2 — Data model, contract and provenance
+## Phase 2 — Shared data contract and provenance
 
-**PASS WITH LIMITATIONS.** Added an additive SQLite migration, case CRUD/list API, extraction and chunk tables, a versioned shared Pydantic contract and provenance APIs. Existing evidence/audit rows are preserved, and legacy extracted text is copied into the extraction table. Chunks are validated against exact extracted-text slices using Unicode code-point offsets. A focused final verification added real HTTP tests and integrity checks; Phase 3 has not started.
+**PASS WITH LIMITATIONS.** Added additive SQLite schema migration, case APIs, extraction/chunk/retrieval metadata tables, shared Pydantic contract version 1.0, provenance APIs, migration docs and tests. Real HTTP tests use Uvicorn plus standard-library urllib because installed Starlette 1.10.0 has no compatible installed httpx client. Existing records without case IDs remain explicitly unassigned. Read-only permissions do not provide write-once immutability.
 
-### Validation
+## Phase 3 — Secure evidence ingestion
 
-- Python `compileall`: passed.
-- Installed versions inspected: FastAPI 0.168.0, Starlette 1.10.0; neither `httpx` nor `httpx2` is installed. No dependency was added or changed.
-- `pytest -q`: 7 passed.
-- Tests cover legacy migration and preservation, restart/idempotence, foreign keys, case/evidence/extraction/chunk relationships, contract validation, upload limits, read-only mode, duplicate handling, scan allowlisting, traversal rejection and persistence.
-- Real HTTP integration tests launch the app with Uvicorn on loopback and use standard-library `urllib`; they cover case creation, evidence upload/listing, extraction retrieval, chunk retrieval, provenance serialization, legacy unassigned records and hash verification after external modification.
-- Python `compileall`: passed. `git diff --check`: passed.
+**NOT STARTED.** Phase 3 work was interrupted before implementation. Existing partial upload limits, scan-root allowlisting, path traversal checks, duplicate behavior and read-only permissions were added during Phase 2 work, but full Phase 3 requirements have not been met or validated.
 
-### Limitations
+## Intelligent retrieval — current implementation
 
-- Legacy evidence rows can remain unassigned to a case (`case_id = null`) to avoid fabricating case membership.
-- `evidence.extracted_content` remains duplicated as a compatibility projection until frontend consumers move to the extraction API.
-- Read-only permissions are a best-effort application safeguard, not write-once storage or complete immutability. The HTTP test confirms normal write-open is denied on this Windows environment and that hash verification reports external modification after permissions are changed.
-- Default upload size, folder size and count limits are implemented. Folder scanning is disabled until an operator configures `FORENSIQ_SCAN_ROOTS`.
-- Frontend build remains unverified in this environment because frontend dependencies are unavailable.
-- Migration backup is documented with backup, integrity-check and restore steps; automatic pre-migration backup is not implemented.
+**PASS WITH LIMITATIONS (lexical prototype); overall retrieval module is incomplete.**
 
-## Next phase
+- Added Unicode NFC/casefold derived normalization, stable chunking from extraction records, SQLite FTS5 unicode61 BM25, a separate FTS5 trigram index, and index rebuild support.
+- Added rule-based query classes, regex identifier detection, SQL exact identifier lookup and deterministic boost, RRF, and experimental min/max normalized weighted score fusion requiring caller-provided weights.
+- Added optional local BGE-M3 / multilingual-e5-large adapters, exact FAISS IndexFlatIP build and stable SQLite vector mappings. Actual model indexing/search is unavailable in this environment.
+- Added an IndicXlit adapter, multiple candidate representation handling, identifier shielding and character edit-distance fallback. Actual IndicXlit inference is unavailable in this environment; candidate confidence remains null because the documented `XlitEngine.translit_word` output provides candidate strings without scores.
+- Connected the Search tab to lexical/hybrid endpoints with index rebuild, ranked provenance and branch availability messaging.
 
-Phase 3 can proceed after review: evidence ingestion hardening and shared provenance integration. Retrieval indexing remains unimplemented.
+### Environment and verification
 
+- Python 3.12.4; SQLite 3.45.3 with FTS5 and trigram support.
+- Current virtualenv does not include FAISS, FlagEmbedding, Sentence Transformers, Transformers, Torch, CTranslate2 or `ai4bharat.transliteration`. No model directories were found in the project.
+- Most recent `python -m compileall -q backend tests`: passed.
+- Most recent `python -m pytest -q`: **17 passed**, 2 existing FastAPI `on_event` deprecation warnings.
+- `npm run lint`: passed. `npm run build`: passed. Browser behavior was not manually exercised.
+- Tests cover normalization, Malayalam/Latin BM25, trigram, generated chunks, query classification, identifier boost, explicit weighted fusion, synthetic IndicXlit adapter output, edit-distance fallback, real HTTP lexical search and prior Phase 2 contracts.
+- Actual BGE-M3/E5 inference, FAISS persistence/search, IndicXlit inference, CTranslate2 conversion, outbound-network blocking, retrieval benchmark and frontend lint/build are not verified.
+
+### Known limitations and risks
+
+- No local model weights or retrieval dependencies were acquired. Semantic retrieval returns an explicit unavailable status; Manglish uses edit-distance fallback when IndicXlit is absent.
+- No five-way ablation dataset/results or measured model/ranking comparison exists. Do not describe prototype retrieval as complete or claim performance gains.
+- FTS5 tokenization is tested against small synthetic Malayalam/English fixtures, not a representative corpus.
+- Weighted fusion is implemented but not tuned on development data; RRF is the default.
+- The frontend source was updated and lint/build pass; browser behavior remains unverified.
+- Model loading sets Hugging Face offline environment variables, but OS-level outbound network blocking was not tested.
+- Existing project has sample and incoming files under ignored `data/`; automated tests use synthetic temporary fixtures and do not index the existing application DB.
+
+## Next work before retrieval completion
+
+Install and locally provision the agreed optional dependencies and models, verify IndicXlit inference and CTranslate2 compatibility evidence, run model-backed tests, construct separated development/test relevance judgments, complete ablations, and verify frontend build/workflows. Keep Phase 3 evidence hardening as a distinct unfinished phase.

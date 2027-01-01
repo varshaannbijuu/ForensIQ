@@ -305,3 +305,17 @@ def test_real_http_legacy_unassigned_and_integrity_verification(live_api, tmp_pa
     assert modified["integrity_status"] == "modified"
     assert modified["stored_sha256"] != modified["current_sha256"]
 
+
+def test_real_http_lexical_search_and_provenance(live_api):
+    client, _db, _uploads = live_api
+    client.upload("search-note.txt", "Malappuram message contact 5550199".encode())
+    rebuilt = client.json("POST", "/api/search/rebuild", {})
+    assert rebuilt["status"] == "ready" and rebuilt["indexed_chunks"] == 1
+    result = client.json("POST", "/api/search", {"query": "Malappuram", "limit": 5})
+    assert result["results"][0]["file_name"] == "search-note.txt"
+    assert result["results"][0]["file_sha256"]
+    assert result["results"][0]["chunk_id"]
+    client.json("POST", "/api/search", {"query": "  "}, expected=422)
+    unavailable = client.json("POST", "/api/search/rebuild-vectors", {}, expected=503)
+    assert "FAISS is required" in unavailable["detail"]
+

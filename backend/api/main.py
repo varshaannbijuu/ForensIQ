@@ -31,6 +31,9 @@ from backend.schemas import (
     ExtractionRecord,
     ChunkRecord,
 )
+from backend.retrieval.lexical import rebuild_lexical_indexes
+from backend.retrieval.hybrid import search_hybrid
+from backend.retrieval.semantic import RetrievalUnavailable, rebuild_vector_index
 from backend.evidence.evidence_scanner import scan_folder
 
 
@@ -71,6 +74,51 @@ def health_check():
     }
 
 
+@app.post("/api/search/rebuild")
+def rebuild_search_index():
+    try:
+        return {"status": "ready", **rebuild_lexical_indexes()}
+    except Exception:
+        logger.exception("Lexical index rebuild failed")
+        raise HTTPException(status_code=500, detail="Could not rebuild the local search index.")
+
+
+@app.post("/api/search/rebuild-vectors")
+def rebuild_vector_search_index(payload: dict | None = None):
+    model = (payload or {}).get("model", "bge-m3")
+    try:
+        return {"status": "ready", **rebuild_vector_index(model)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except RetrievalUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except Exception:
+        logger.exception("Vector index rebuild failed")
+        raise HTTPException(status_code=500, detail="Could not rebuild the local vector index.")
+
+
+@app.post("/api/search")
+def search_evidence(payload: dict):
+    query = payload.get("query")
+    limit = payload.get("limit", 10)
+    if not isinstance(query, str) or not query.strip():
+        raise HTTPException(status_code=422, detail="query must be a non-empty string.")
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise HTTPException(status_code=422, detail="limit must be an integer from 1 to 50.")
+    mode = payload.get("ranking", "rrf")
+    weights = payload.get("weights")
+    if weights is not None and not isinstance(weights, dict):
+        raise HTTPException(status_code=422, detail="weights must be an object.")
+    try:
+        results = search_hybrid(query, limit, mode, weights)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception:
+        logger.exception("Evidence search failed")
+        raise HTTPException(status_code=500, detail="Local evidence search failed.")
+    return {"status": "completed", "query": query, **results}
+
+
 def process_evidence_file(destination: Path, original_name: str, case_id: str | None = None):
     """Hash, classify, extract and register one evidence file."""
 
@@ -97,6 +145,7 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
 
     classification = identify_file(str(destination))
     metadata = extract_metadata(str(destination))
+    metadata["file_name"] = original_name
     extraction = extract_content(str(destination))
 
     evidence_id = register_evidence(
@@ -107,6 +156,7 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
         extraction=extraction,
         case_id=case_id,
         source_reference=original_name,
+        original_filename=original_name,
     )
 
     add_audit_log(

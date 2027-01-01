@@ -149,7 +149,7 @@ def list_cases(*, db_path: str | Path | None = None) -> list[dict[str, Any]]:
         return [dict(row) for row in connection.execute("SELECT * FROM cases ORDER BY created_at DESC")]
 
 
-def register_evidence(file_path: str, sha256: str, file_type: dict[str, Any], metadata: dict[str, Any], extraction: dict[str, Any], *, case_id: str | None = None, evidence_id: str | None = None, source_reference: str | None = None, db_path: str | Path | None = None) -> str:
+def register_evidence(file_path: str, sha256: str, file_type: dict[str, Any], metadata: dict[str, Any], extraction: dict[str, Any], *, case_id: str | None = None, evidence_id: str | None = None, source_reference: str | None = None, original_filename: str | None = None, db_path: str | Path | None = None) -> str:
     """Register an original and its first extraction while preserving legacy columns."""
     path = Path(file_path)
     if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256.lower()):
@@ -166,7 +166,7 @@ def register_evidence(file_path: str, sha256: str, file_type: dict[str, Any], me
             extraction_status,integrity_status,created_at,case_id,source_reference,detected_file_type,
             declared_file_extension,processing_status
         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
-            identifier, path.name, str(path.resolve()), path.stat().st_size, sha256,
+            identifier, original_filename or path.name, str(path.resolve()), path.stat().st_size, sha256,
             json.dumps(file_type, ensure_ascii=False), json.dumps(metadata, ensure_ascii=False),
             content, extraction.get("extraction_status"), "baseline_recorded", now, case_id,
             source_reference or str(path.name), file_type.get("actual_extension"),
