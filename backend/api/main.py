@@ -1,6 +1,8 @@
 
 import uuid
 import json
+import os
+import logging
 from pathlib import Path, PurePosixPath
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -16,6 +18,18 @@ from backend.evidence.evidence_registry import (
     add_audit_log,
     get_connection,
     find_evidence_by_hash,
+    create_case,
+    list_cases,
+    get_evidence,
+    get_extractions,
+    get_chunks,
+)
+from backend.schemas import (
+    CaseRecord,
+    EvidenceChunkContract,
+    EvidenceRecord,
+    ExtractionRecord,
+    ChunkRecord,
 )
 from backend.evidence.evidence_scanner import scan_folder
 
@@ -25,6 +39,7 @@ app = FastAPI(
     description="Evidence Management and Integrity API",
     version="1.1.0",
 )
+logger = logging.getLogger("forensiq.api")
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,6 +50,10 @@ app.add_middleware(
 )
 
 UPLOAD_DIR = Path("data/incoming")
+MAX_UPLOAD_BYTES = int(os.getenv("FORENSIQ_MAX_UPLOAD_BYTES", str(512 * 1024 * 1024)))
+MAX_FOLDER_BYTES = int(os.getenv("FORENSIQ_MAX_FOLDER_BYTES", str(2 * 1024 * 1024 * 1024)))
+MAX_FOLDER_FILES = int(os.getenv("FORENSIQ_MAX_FOLDER_FILES", "1000"))
+SCAN_ROOTS = tuple(Path(value).expanduser().resolve() for value in os.getenv("FORENSIQ_SCAN_ROOTS", "").split(os.pathsep) if value.strip())
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -52,7 +71,7 @@ def health_check():
     }
 
 
-def process_evidence_file(destination: Path, original_name: str):
+def process_evidence_file(destination: Path, original_name: str, case_id: str | None = None):
     """Hash, classify, extract and register one evidence file."""
 
     file_hash = calculate_sha256(str(destination))
@@ -86,6 +105,8 @@ def process_evidence_file(destination: Path, original_name: str):
         file_type=classification,
         metadata=metadata,
         extraction=extraction,
+        case_id=case_id,
+        source_reference=original_name,
     )
 
     add_audit_log(
@@ -106,7 +127,7 @@ def process_evidence_file(destination: Path, original_name: str):
 
 
 @app.post("/api/upload")
-async def upload_evidence(file: UploadFile = File(...)):
+async def upload_evidence(file: UploadFile = File(...), case_id: str | None = Form(default=None)):
     if not file.filename:
         raise HTTPException(
             status_code=400,
@@ -123,6 +144,7 @@ async def upload_evidence(file: UploadFile = File(...)):
 
     stored_name = f"{uuid.uuid4().hex}_{original_name}"
     destination = UPLOAD_DIR / stored_name
+    total_bytes = 0
 
     try:
         with destination.open("wb") as output:
@@ -130,9 +152,14 @@ async def upload_evidence(file: UploadFile = File(...)):
                 chunk = await file.read(1024 * 1024)
                 if not chunk:
                     break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="File exceeds the configured upload limit.")
                 output.write(chunk)
 
-        result = process_evidence_file(destination, original_name)
+        result = process_evidence_file(destination, original_name, case_id)
+        if result["status"] == "success":
+            destination.chmod(destination.stat().st_mode & ~0o222)
 
         if result["status"] == "duplicate":
             result.update({
@@ -154,14 +181,18 @@ async def upload_evidence(file: UploadFile = File(...)):
         result["duplicate_detected"] = False
         return result
 
-    except Exception as error:
+    except HTTPException:
         if destination.exists():
+            destination.chmod(destination.stat().st_mode | 0o200)
+            destination.unlink()
+        raise
+    except Exception:
+        if destination.exists():
+            destination.chmod(destination.stat().st_mode | 0o200)
             destination.unlink()
 
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
-        )
+        logger.exception("Evidence upload processing failed")
+        raise HTTPException(status_code=500, detail="Evidence upload processing failed.")
 
     finally:
         await file.close()
@@ -171,6 +202,7 @@ async def upload_evidence(file: UploadFile = File(...)):
 async def upload_folder(
     files: list[UploadFile] = File(...),
     relative_paths: list[str] = Form(...),
+    case_id: str | None = Form(default=None),
 ):
     if not files:
         raise HTTPException(
@@ -183,6 +215,14 @@ async def upload_folder(
             status_code=400,
             detail="File paths do not match uploaded files.",
         )
+    if len(files) > MAX_FOLDER_FILES:
+        raise HTTPException(status_code=413, detail="Folder exceeds the configured file-count limit.")
+    declared_sizes = [uploaded_file.size for uploaded_file in files]
+    if any(size is not None and size > MAX_UPLOAD_BYTES for size in declared_sizes):
+        raise HTTPException(status_code=413, detail="A folder file exceeds the configured individual upload limit.")
+    known_total = sum(size for size in declared_sizes if size is not None)
+    if known_total > MAX_FOLDER_BYTES:
+        raise HTTPException(status_code=413, detail="Folder exceeds the configured total-size limit.")
 
     folder_id = uuid.uuid4().hex
     folder_destination = UPLOAD_DIR / f"folder_{folder_id}"
@@ -191,10 +231,12 @@ async def upload_folder(
     processed = []
     duplicates = []
     failed = []
+    total_bytes = 0
 
     try:
         for uploaded_file, relative_path in zip(files, relative_paths):
             destination = None
+            file_bytes = 0
 
             try:
                 normalized_path = relative_path.replace("\\", "/")
@@ -224,12 +266,21 @@ async def upload_folder(
                         chunk = await uploaded_file.read(1024 * 1024)
                         if not chunk:
                             break
+                        file_bytes += len(chunk)
+                        total_bytes += len(chunk)
+                        if file_bytes > MAX_UPLOAD_BYTES:
+                            raise HTTPException(status_code=413, detail="A folder file exceeds the configured individual upload limit.")
+                        if total_bytes > MAX_FOLDER_BYTES:
+                            raise HTTPException(status_code=413, detail="Folder exceeds the configured total-size limit.")
                         output.write(chunk)
 
                 result = process_evidence_file(
                     destination,
                     safe_path.name,
+                    case_id,
                 )
+                if result["status"] == "success":
+                    destination.chmod(destination.stat().st_mode & ~0o222)
 
                 result["relative_path"] = str(safe_path)
 
@@ -238,10 +289,16 @@ async def upload_folder(
                 else:
                     processed.append(result)
 
-            except Exception as error:
+            except HTTPException:
+                if destination and destination.exists():
+                    destination.chmod(destination.stat().st_mode | 0o200)
+                    destination.unlink()
+                raise
+            except Exception:
+                logger.exception("A folder upload item failed")
                 failed.append({
                     "file_name": uploaded_file.filename,
-                    "error": str(error),
+                    "error": "File could not be processed.",
                 })
 
                 if destination and destination.exists():
@@ -261,11 +318,11 @@ async def upload_folder(
             "failed_files": failed,
         }
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
-        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Folder upload processing failed")
+        raise HTTPException(status_code=500, detail="Folder upload processing failed.")
 
 
 @app.get("/api/evidence")
@@ -282,11 +339,111 @@ def get_all_evidence():
 
         return [dict(row) for row in rows]
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
+    except Exception:
+        raise HTTPException(status_code=500, detail="Could not retrieve evidence records.")
+
+
+@app.post("/api/cases", response_model=CaseRecord, status_code=201)
+def create_case_endpoint(payload: dict):
+    try:
+        record = create_case(
+            payload.get("case_name", ""),
+            payload.get("case_description", ""),
+            payload.get("case_status", "open"),
         )
+        return record
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception:
+        raise HTTPException(status_code=500, detail="Could not create case.")
+
+
+@app.get("/api/cases", response_model=list[CaseRecord])
+def get_cases_endpoint():
+    return list_cases()
+
+
+@app.get("/api/cases/{case_id}/evidence", response_model=list[EvidenceRecord])
+def get_case_evidence_endpoint(case_id: str):
+    try:
+        with get_connection() as connection:
+            exists = connection.execute("SELECT 1 FROM cases WHERE case_id = ?", (case_id,)).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Case not found.")
+        return [_evidence_contract(row) for row in _list_evidence_for_case(case_id)]
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Could not retrieve case evidence.")
+
+
+def _list_evidence_for_case(case_id: str):
+    with get_connection() as connection:
+        return [dict(row) for row in connection.execute("SELECT * FROM evidence WHERE case_id = ? ORDER BY created_at DESC", (case_id,))]
+
+
+def _evidence_contract(row: dict):
+    file_type = row.get("detected_file_type")
+    if not file_type and row.get("file_type"):
+        try:
+            file_type = json.loads(row["file_type"]).get("actual_extension")
+        except (TypeError, json.JSONDecodeError, AttributeError):
+            file_type = None
+    return {
+        "evidence_id": row["evidence_id"], "case_id": row.get("case_id"),
+        "original_filename": row.get("file_name", ""),
+        "source_reference": row.get("source_reference") or row.get("file_name", ""),
+        "stored_path": row.get("file_path", ""), "detected_file_type": file_type,
+        "declared_file_extension": row.get("declared_file_extension"),
+        "file_size": row.get("file_size") or 0, "sha256": row.get("sha256") or "",
+        "acquisition_timestamp": row.get("acquisition_timestamp"),
+        "ingestion_timestamp": row.get("created_at", ""),
+        "processing_status": row.get("processing_status") or row.get("extraction_status") or "unknown",
+    }
+
+
+@app.get("/api/evidence/{evidence_id}/extractions", response_model=list[ExtractionRecord])
+def get_evidence_extractions_endpoint(evidence_id: str):
+    if not get_evidence(evidence_id):
+        raise HTTPException(status_code=404, detail="Evidence not found.")
+    records = []
+    for row in get_extractions(evidence_id):
+        metadata = row.get("extraction_metadata") or "{}"
+        records.append({**row, "extraction_metadata": json.loads(metadata)})
+    return records
+
+
+@app.get("/api/evidence/{evidence_id}/chunks", response_model=list[ChunkRecord])
+def get_evidence_chunks_endpoint(evidence_id: str):
+    if not get_evidence(evidence_id):
+        raise HTTPException(status_code=404, detail="Evidence not found.")
+    return get_chunks(evidence_id)
+
+
+@app.get("/api/evidence/{evidence_id}/provenance")
+def get_evidence_provenance_endpoint(evidence_id: str):
+    evidence_row = get_evidence(evidence_id)
+    if not evidence_row:
+        raise HTTPException(status_code=404, detail="Evidence not found.")
+    evidence = EvidenceRecord.model_validate(_evidence_contract(evidence_row))
+    envelopes = []
+    for extraction_row in get_extractions(evidence_id):
+        extraction = ExtractionRecord.model_validate({
+            **extraction_row,
+            "extraction_metadata": json.loads(extraction_row.get("extraction_metadata") or "{}"),
+        })
+        for chunk_row in get_chunks(evidence_id):
+            if chunk_row["extraction_id"] == extraction.extraction_id:
+                envelopes.append(EvidenceChunkContract(
+                    evidence=evidence, extraction=extraction,
+                    chunk=ChunkRecord.model_validate(chunk_row),
+                ).model_dump())
+    return {
+        "contract_version": "1.0",
+        "evidence_id": evidence_id,
+        "evidence": evidence.model_dump(),
+        "chunks": envelopes,
+    }
 
 
 @app.get("/api/evidence/{evidence_id}")
@@ -313,11 +470,9 @@ def get_evidence_details(evidence_id: str):
     except HTTPException:
         raise
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
-        )
+    except Exception:
+        logger.exception("Evidence listing failed")
+        raise HTTPException(status_code=500, detail="Could not retrieve evidence records.")
 
 
 @app.post("/api/evidence/{evidence_id}/verify")
@@ -392,11 +547,9 @@ def verify_evidence(evidence_id: str):
     except HTTPException:
         raise
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
-        )
+    except Exception:
+        logger.exception("Evidence integrity verification failed")
+        raise HTTPException(status_code=500, detail="Evidence integrity verification failed.")
 
 
 @app.post("/api/scan")
@@ -410,16 +563,18 @@ def scan_folder_endpoint(folder_path: str):
                 detail="The specified folder does not exist.",
             )
 
+        resolved = folder.resolve()
+        if not SCAN_ROOTS or not any(resolved == root or root in resolved.parents for root in SCAN_ROOTS):
+            raise HTTPException(status_code=403, detail="Folder scanning is not enabled for this location.")
+
         return scan_folder(str(folder))
 
     except HTTPException:
         raise
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
-        )
+    except Exception:
+        logger.exception("Folder scan failed")
+        raise HTTPException(status_code=500, detail="Folder scan failed.")
 
 
 @app.get("/api/history")
@@ -436,8 +591,6 @@ def get_history():
 
         return [dict(row) for row in rows]
 
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error),
-        )
+    except Exception:
+        logger.exception("Audit history retrieval failed")
+        raise HTTPException(status_code=500, detail="Could not retrieve audit history.")
