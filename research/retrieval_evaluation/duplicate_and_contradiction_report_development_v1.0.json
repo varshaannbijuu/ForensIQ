@@ -1,0 +1,126 @@
+{
+  "duplicate_detection": {
+    "exact_sha256_capability": "SUPPORTED (evidence_registry.find_evidence_by_hash)",
+    "semantic_near_duplicate_capability": "NOT IMPLEMENTED (no automated near-duplicate deduplication endpoint or pipeline)",
+    "case01_incident_sha256": "b078614f25f9a3033ee80a7ee7572a428df0d86643f4f624d4d133328fda3f13",
+    "case01_analyst_note_sha256": "c2fc84727e9d606018397cb17036408c4061c56c356e0654ad8d3c13c779473a",
+    "sha256_exact_match_on_incident": true,
+    "sha256_flags_near_duplicate_as_exact": false,
+    "bge_m3_cosine_similarity_incident_vs_near_duplicate": 0.9131562113761902,
+    "near_duplicate_own_hash_found": true
+  },
+  "contradiction_detection": {
+    "automated_contradiction_detection_capability": "NOT IMPLEMENTED (retrieval only; no NLI/stance/conflict classifier exists in ForensIQ)",
+    "note": "Retrieving two conflicting witness statements does NOT constitute contradiction detection.",
+    "conflict_retrieval_samples": [
+      {
+        "query_id": "dev-03",
+        "method": "A_bm25",
+        "retrieved_top10_count": 5,
+        "categories_in_top10": [
+          "analyst_note",
+          "cctv_summary",
+          "incident_report",
+          "manglish_statement",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-03",
+        "method": "B_bge_m3",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "analyst_note",
+          "cctv_summary",
+          "incident_report",
+          "manglish_statement",
+          "multilingual_statement",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-03",
+        "method": "C_hybrid_bm25_bge_rrf",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "analyst_note",
+          "cctv_summary",
+          "incident_report",
+          "manglish_statement",
+          "multilingual_statement",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-03",
+        "method": "D_full_search_hybrid",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "analyst_note",
+          "cctv_summary",
+          "incident_report",
+          "manglish_statement",
+          "multilingual_statement",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-23",
+        "method": "A_bm25",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "access_control",
+          "analyst_note",
+          "cctv_summary",
+          "chain_of_custody",
+          "incident_report",
+          "manglish_statement",
+          "server_access_log",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-23",
+        "method": "B_bge_m3",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "access_control",
+          "analyst_note",
+          "cctv_summary",
+          "chain_of_custody",
+          "manglish_statement",
+          "multilingual_statement",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-23",
+        "method": "C_hybrid_bm25_bge_rrf",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "access_control",
+          "analyst_note",
+          "cctv_summary",
+          "chain_of_custody",
+          "manglish_statement",
+          "multilingual_statement",
+          "witness_statement"
+        ]
+      },
+      {
+        "query_id": "dev-23",
+        "method": "D_full_search_hybrid",
+        "retrieved_top10_count": 10,
+        "categories_in_top10": [
+          "access_control",
+          "analyst_note",
+          "cctv_summary",
+          "chain_of_custody",
+          "manglish_statement",
+          "multilingual_statement",
+          "witness_statement"
+        ]
+      }
+    ]
+  }
+}

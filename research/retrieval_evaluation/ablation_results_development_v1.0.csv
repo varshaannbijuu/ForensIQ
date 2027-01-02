@@ -1,0 +1,16 @@
+ablation,group,query_count,excluded_count,recall_at_5,recall_at_10,mrr,ndcg_at_10,strong_recall_at_5,strong_recall_at_10,notes
+bm25_with_normalize_text,preprocessing,25,0,0.732,0.7786666666666666,0.938,0.8265744808953656,0.7966666666666667,0.8366666666666667,Default ForensIQ normalize_text (unicode-nfc-casefold-v1)
+bm25_raw_no_normalization,preprocessing,25,0,0.732,0.7786666666666666,0.938,0.8265744808953656,0.7966666666666667,0.8366666666666667,Bypass normalize_text; whitespace-split quoted FTS5 MATCH
+bge_m3_dense_only,core,25,0,0.644,0.8133333333333332,0.87,0.7932015409173667,0.7933333333333333,0.86,BAAI/bge-m3 + FAISS IndexFlatIP
+rrf_bm25_bge_k20_depth10,rrf_constant,25,0,0.7086666666666666,0.86,0.9444444444444444,0.8484213505792947,0.78,0.9266666666666667,"Pure 2-branch RRF, k=20, candidate_depth=10"
+rrf_bm25_bge_k40_depth10,rrf_constant,25,0,0.7086666666666666,0.86,0.9444444444444444,0.8484213505792947,0.78,0.9266666666666667,"Pure 2-branch RRF, k=40, candidate_depth=10"
+rrf_bm25_bge_k60_depth10,rrf_constant,25,0,0.7086666666666666,0.86,0.9444444444444444,0.8484213505792947,0.78,0.9266666666666667,"Pure 2-branch RRF, k=60, candidate_depth=10"
+rrf_bm25_bge_k100_depth10,rrf_constant,25,0,0.7086666666666666,0.86,0.9444444444444444,0.8484213505792947,0.78,0.9266666666666667,"Pure 2-branch RRF, k=100, candidate_depth=10"
+rrf_bm25_bge_k60_depth10,candidate_depth,25,0,0.7086666666666666,0.86,0.9444444444444444,0.8484213505792947,0.78,0.9266666666666667,"Pure 2-branch RRF, k=60, candidate_depth=10"
+rrf_bm25_bge_k60_depth25,candidate_depth,25,0,0.7120000000000001,0.8733333333333333,0.95,0.8443011446422476,0.77,0.8933333333333333,"Pure 2-branch RRF, k=60, candidate_depth=25"
+rrf_bm25_bge_k60_depth50,candidate_depth,25,0,0.7020000000000001,0.89,0.95,0.8561084287920115,0.77,0.9466666666666668,"Pure 2-branch RRF, k=60, candidate_depth=50"
+full_hybrid_all_active_branches,full_hybrid,25,0,0.6786666666666666,0.86,0.9444444444444444,0.8387918646282464,0.77,0.9266666666666667,Actual search_hybrid (BM25 + trigram + identifier_exact + fuzzy fallback + dense)
+full_hybrid_no_trigram,full_hybrid,25,0,0.6786666666666666,0.86,0.9444444444444444,0.8387918646282464,0.77,0.9266666666666667,Disables trigram branch
+full_hybrid_no_fuzzy_manglish,full_hybrid,25,0,0.7053333333333334,0.86,0.9444444444444444,0.849313265396231,0.79,0.9266666666666667,Disables Manglish Levenshtein edit-distance fallback
+full_hybrid_no_id_boost,full_hybrid,25,0,0.6920000000000001,0.86,0.9444444444444444,0.8390197819057055,0.77,0.9266666666666667,Removes +1000.0 exact identifier promotion
+weighted_bm25_bge_dev_tuned_0.4_0.6,weighted_fusion_dev_only,25,0,0.7073333333333334,0.8933333333333333,0.9440000000000001,0.8684217066054866,0.84,0.94,Grid-searched on development split only (dense weight 0.0..1.0 step 0.1).

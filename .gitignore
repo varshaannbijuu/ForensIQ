@@ -29,6 +29,7 @@ data/
 *.sqlite
 *.sqlite3
 index/
+models/
 
 # Generated reports and temporary files
 reports/

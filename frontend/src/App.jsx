@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 function formatDate(value) {
   if (!value) return "Not available";
@@ -39,30 +39,69 @@ function parseObject(value) {
   }
 }
 
+async function readUploadResponse(response, fallback) {
+  const result = await response.json().catch(() => null);
+  if (response.ok && result) return result;
+  const detail = typeof result?.detail === "string" ? result.detail : result?.detail?.[0]?.msg;
+  throw new Error(detail || `${fallback} (HTTP ${response.status})`);
+}
+
+function uploadErrorMessage(error) {
+  // fetch() rejects with a bare TypeError when the connection is lost.
+  return error instanceof TypeError
+    ? "Lost connection to the backend during upload. Files handled before this may already be registered; check that FastAPI is running, then refresh before retrying."
+    : error.message;
+}
+
+function describeUploadProgress(progress, fileCount, startedAt) {
+  const elapsed = `${Math.round((Date.now() - startedAt) / 1000)}s elapsed`;
+  if (progress?.phase === "extracting") {
+    const current = progress.current_file ? `: ${progress.current_file}` : "";
+    return `Hashing and extracting, ${progress.files_done} of ${progress.files_total} files done${current} (${elapsed})`;
+  }
+  if (progress?.phase === "indexing") {
+    return `All ${progress.files_total} files handled. Building the search index and BGE-M3 embeddings (${elapsed})`;
+  }
+  if (progress?.phase === "completed") return `Finishing up (${elapsed})`;
+  return `Sending ${fileCount} files to the backend (${elapsed})`;
+}
+
 function App() {
   const [activeTab, setActiveTab] = useState("Extract");
   const [evidence, setEvidence] = useState([]);
   const [history, setHistory] = useState([]);
+  const [cases, setCases] = useState([]);
+  const [evidenceFolders, setEvidenceFolders] = useState([]);
+  const [retrievalScope, setRetrievalScope] = useState("legacy");
   const [selected, setSelected] = useState(null);
   const [folderEvidenceIds, setFolderEvidenceIds] = useState([]);
   const [loading, setLoading] = useState(false);
+  const uploadMenuRef = useRef(null);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
   const [search, setSearch] = useState("");
+  const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [retrievalResponse, setRetrievalResponse] = useState(null);
+  const [retrievalLoading, setRetrievalLoading] = useState(false);
+  const [indexLoading, setIndexLoading] = useState(false);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
-      const [evidenceResponse, historyResponse] = await Promise.all([
+      const [evidenceResponse, historyResponse, casesResponse, foldersResponse] = await Promise.all([
         fetch(`${API}/api/evidence`),
         fetch(`${API}/api/history`),
+        fetch(`${API}/api/cases`),
+        fetch(`${API}/api/folders`),
       ]);
 
-      if (!evidenceResponse.ok || !historyResponse.ok) {
+      if (!evidenceResponse.ok || !historyResponse.ok || !casesResponse.ok || !foldersResponse.ok) {
         throw new Error("Could not load backend data.");
       }
 
       const evidenceData = await evidenceResponse.json();
       const historyData = await historyResponse.json();
+      const caseData = await casesResponse.json();
+      const folderData = await foldersResponse.json();
 
       const records = Array.isArray(evidenceData)
         ? evidenceData
@@ -74,6 +113,8 @@ function App() {
 
       setEvidence(records);
       setHistory(historyRecords);
+      setCases(Array.isArray(caseData) ? caseData : []);
+      setEvidenceFolders(Array.isArray(folderData) ? folderData : []);
 
       setSelected((previous) => {
         if (!previous?.evidence_id) return previous;
@@ -84,15 +125,26 @@ function App() {
           ) || previous
         );
       });
-    } catch (error) {
+    } catch {
       setMessage("Cannot connect to backend. Check that FastAPI is running.");
       setMessageType("error");
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) return loadData();
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadData]);
+
+  function closeUploadMenu() {
+    if (uploadMenuRef.current) uploadMenuRef.current.open = false;
+  }
 
   async function uploadFile(event) {
     const file = event.target.files?.[0];
@@ -105,17 +157,14 @@ function App() {
     try {
       const formData = new FormData();
       formData.append("file", file);
+      if (retrievalScope !== "legacy" && retrievalScope !== "all") formData.append("case_id", retrievalScope);
 
       const response = await fetch(`${API}/api/upload`, {
         method: "POST",
         body: formData,
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.detail || "Upload failed.");
-      }
+      const result = await readUploadResponse(response, "Upload failed.");
 
       if (result.duplicate_detected) {
         const existing = result.existing_records?.[0];
@@ -140,10 +189,11 @@ function App() {
         setActiveTab("Extract");
       }
     } catch (error) {
-      setMessage(error.message);
+      setMessage(uploadErrorMessage(error));
       setMessageType("error");
     } finally {
       setLoading(false);
+      closeUploadMenu();
       event.target.value = "";
     }
   }
@@ -154,8 +204,32 @@ function App() {
     if (files.length === 0) return;
 
     setLoading(true);
-    setMessage(`Uploading and processing ${files.length} folder files...`);
     setMessageType("info");
+
+    const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const startedAt = Date.now();
+    let progress = null;
+    let polling = false;
+    let finished = false;
+    setMessage(describeUploadProgress(progress, files.length, startedAt));
+    const timer = window.setInterval(async () => {
+      setMessage(describeUploadProgress(progress, files.length, startedAt));
+      if (polling) return;
+      polling = true;
+      try {
+        // 404 until the backend has received the whole request body.
+        const response = await fetch(`${API}/api/upload-progress/${uploadId}`);
+        if (response.ok && !finished) progress = await response.json();
+      } catch {
+        // Progress is advisory; the upload request reports real failures.
+      } finally {
+        polling = false;
+      }
+    }, 1000);
+    const stopProgress = () => {
+      finished = true;
+      window.clearInterval(timer);
+    };
 
     try {
       const formData = new FormData();
@@ -168,33 +242,45 @@ function App() {
           file.webkitRelativePath || file.name
         );
       });
+      if (retrievalScope !== "legacy" && retrievalScope !== "all") formData.append("case_id", retrievalScope);
+
+      formData.append("upload_id", uploadId);
 
       const response = await fetch(`${API}/api/upload-folder`, {
         method: "POST",
         body: formData,
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.detail || "Folder upload failed.");
-      }
+      const result = await readUploadResponse(response, "Folder upload failed.");
+      stopProgress();
 
       const uploadedIds = (result.processed_files || [])
         .map((file) => file.evidence_id)
         .filter(Boolean);
 
-      setFolderEvidenceIds(uploadedIds);
+      setFolderEvidenceIds((previous) => [...previous, ...uploadedIds]);
 
-      setMessage(
-        `Folder processing completed. ` +
-        `${result.files_processed} processed, ` +
-        `${result.duplicates_detected} duplicates, ` +
-        `${result.files_failed} failed.`
-      );
+      const notSearchable = (result.processed_files || [])
+        .filter((file) => file.extraction?.extraction_status !== "success");
+      const indexing = result.retrieval_indexing;
+      const indexProblems = ["lexical", "dense"]
+        .filter((branch) => indexing?.[branch]?.startsWith("unavailable"))
+        .map((branch) => `${branch} index ${indexing[branch]}`);
+      const failures = (result.failed_files || [])
+        .map((file) => `${file.relative_path || file.file_name}: ${file.error}`);
+
+      setMessage([
+        `Folder upload complete. Files checked: ${result.files_processed + result.duplicates_detected + result.files_failed} · ` +
+          `Newly processed: ${result.files_processed} · Duplicates detected: ${result.duplicates_detected} · Failed: ${result.files_failed}.`,
+        result.duplicates_detected > 0 && "Duplicates are already registered as evidence and were not imported again.",
+        failures.length && `Failed files: ${failures.join("; ")}`,
+        notSearchable.length && `Stored but not searchable (no text extracted): ${notSearchable
+          .map((file) => `${file.file_name} (${file.extraction?.error || "unknown reason"})`).join(", ")}.`,
+        indexProblems.length && `Indexing problem: ${indexProblems.join("; ")}. Evidence is safe; retry with the index rebuild.`,
+      ].filter(Boolean).join(" "));
 
       setMessageType(
-        result.files_failed > 0 || result.duplicates_detected > 0
+        failures.length || notSearchable.length || indexProblems.length || result.duplicates_detected > 0
           ? "warning"
           : "success"
       );
@@ -219,10 +305,12 @@ function App() {
         console.error("Files that failed processing:", result.failed_files);
       }
     } catch (error) {
-      setMessage(error.message);
+      setMessage(uploadErrorMessage(error));
       setMessageType("error");
     } finally {
+      stopProgress();
       setLoading(false);
+      closeUploadMenu();
       event.target.value = "";
     }
   }
@@ -304,17 +392,169 @@ function App() {
     }
   }
 
+  async function rebuildSearchIndex() {
+    setIndexLoading(true);
+    setMessage("Building the local lexical index and BGE dense index...");
+    setMessageType("info");
+    try {
+      const lexicalResponse = await fetch(`${API}/api/search/rebuild`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const lexical = await lexicalResponse.json();
+      if (!lexicalResponse.ok) throw new Error(lexical.detail || "Could not build the lexical index.");
+
+      let denseStatus = "unavailable";
+      try {
+        const denseResponse = await fetch(`${API}/api/search/rebuild-vectors`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "bge-m3" }),
+        });
+        const dense = await denseResponse.json();
+        denseStatus = denseResponse.ok
+          ? `${dense.indexed_chunks} vectors (${dense.dimensions} dimensions)`
+          : `unavailable: ${dense.detail || "model/index build failed"}`;
+      } catch (error) {
+        denseStatus = `unavailable: ${error.message}`;
+      }
+
+      setMessage(`Lexical: ${lexical.indexed_chunks} chunks. BGE-M3 dense: ${denseStatus}. IndicXlit availability is shown for Manglish queries.`);
+      setMessageType(denseStatus.startsWith("unavailable") ? "warning" : "success");
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    } finally {
+      setIndexLoading(false);
+    }
+  }
+
+  async function createSearchCase() {
+    const caseName = window.prompt("Name the new case:");
+    if (!caseName?.trim()) return;
+    try {
+      const response = await fetch(`${API}/api/cases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ case_name: caseName.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Could not create case.");
+      setCases((previous) => [result, ...previous]);
+      setRetrievalScope(result.case_id);
+      setMessage(`Created case ${result.case_name}. New evidence will be assigned to it while selected.`);
+      setMessageType("success");
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
+  async function deleteFolder(folder) {
+    const relatedCases = (folder.case_ids || "").split(",").filter(Boolean)
+      .map((id) => cases.find((item) => item.case_id === id)?.case_name || id);
+    const warning = `Delete the complete folder “${folder.folder_name}” and all ${folder.evidence_count} evidence documents? This affects every document in the folder${relatedCases.length ? `, across cases: ${relatedCases.join(", ")}` : ""}. Original source files will be preserved.`;
+    if (!window.confirm(warning)) return;
+    const confirm = window.prompt(`Type exactly to continue: DELETE FOLDER ${folder.folder_id} (${folder.evidence_count})`);
+    if (confirm == null) return;
+    try {
+      const response = await fetch(`${API}/api/folders/${encodeURIComponent(folder.folder_id)}/delete`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.message || "Folder deletion needs index repair.");
+      setSelected(null);
+      setMessage(`Removed ${result.deleted_count} evidence records from the complete folder. Original source files were preserved.`);
+      setMessageType("success");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
+  async function clearAllEvidence() {
+    const count = evidence.length;
+    if (!window.confirm(`Clear all ${count} imported evidence documents and derived retrieval data? Cases, application configuration, audit history, and original source files will be preserved.`)) return;
+    const confirm = window.prompt(`Type exactly to continue: CLEAR ALL EVIDENCE (${count})`);
+    if (confirm == null) return;
+    try {
+      const response = await fetch(`${API}/api/evidence/clear`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.message || "Clear all needs index repair.");
+      setSelected(null);
+      setMessage(`Cleared ${result.deleted_count} evidence records. Original source files and audit history were preserved.`);
+      setMessageType("success");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
+  async function deleteSelectedEvidence() {
+    if (!selected?.evidence_id) return;
+    const evidenceId = selected.evidence_id;
+    if (!window.confirm(`Delete this evidence document from ForensIQ? Its original source file will be preserved.`)) return;
+    const confirm = window.prompt(`Type exactly to continue: DELETE EVIDENCE ${evidenceId}`);
+    if (confirm == null) return;
+    try {
+      const response = await fetch(`${API}/api/evidence/${encodeURIComponent(evidenceId)}/delete`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.message || "Evidence deletion needs index repair.");
+      setSelected(null);
+      setMessage("Evidence record removed and retrieval indexes repaired. Original source file was preserved.");
+      setMessageType("success");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
+  async function runEvidenceSearch(event) {
+    event.preventDefault();
+    if (!retrievalQuery.trim()) return;
+    setRetrievalLoading(true);
+    setRetrievalResponse(null);
+    try {
+      const response = await fetch(`${API}/api/search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: retrievalQuery, limit: 10, ...(retrievalScope === "all" ? { all_cases: true } : retrievalScope === "legacy" ? {} : { case_id: retrievalScope }) }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Evidence search failed.");
+      setRetrievalResponse(result);
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    } finally {
+      setRetrievalLoading(false);
+    }
+  }
+
   function selectEvidence(item) {
     setSelected(item);
     setActiveTab("Extract");
   }
 
-  const visibleEvidence = evidence.filter((item) =>
-    item.file_name?.toLowerCase().includes(search.toLowerCase())
-  );
+  const visibleEvidence = evidence.filter((item) => {
+    const matchesScope = retrievalScope === "all"
+      || (retrievalScope === "legacy" ? item.case_id == null : item.case_id === retrievalScope);
+    return matchesScope && item.file_name?.toLowerCase().includes(search.toLowerCase());
+  });
 
   const folderEvidence = evidence.filter((item) =>
     folderEvidenceIds.includes(item.evidence_id)
+  );
+
+  const storedFolderCount = evidenceFolders.reduce(
+    (total, folder) => total + folder.evidence_count, 0
   );
 
   const extracted = selected?.extracted_content;
@@ -354,7 +594,10 @@ function App() {
       <div className="workspace">
 
         <aside className="sidebar">
-          <div className="section-heading">EVIDENCE EXPLORER</div>
+          <div className="evidence-heading">
+            <div className="section-heading">EVIDENCE EXPLORER</div>
+            <button className="verify-button" onClick={clearAllEvidence} disabled={!evidence.length}>Clear all</button>
+          </div>
 
           <input
             className="search-input"
@@ -407,13 +650,10 @@ function App() {
               <p>Manage, inspect and analyse digital evidence locally.</p>
             </div>
 
-            <button
-              className="scan-button"
-              onClick={scanFolder}
-              disabled={loading}
-            >
-              ↻ Scan folder
-            </button>
+            <div className="upload-actions">
+              <button className="scan-button" onClick={() => setActiveTab("Search")}>Search evidence</button>
+              <button className="scan-button" onClick={scanFolder} disabled={loading}>↻ Scan folder</button>
+            </div>
           </div>
 
           <section className="upload-panel">
@@ -427,7 +667,7 @@ function App() {
             </div>
 
             <div className="upload-actions">
-              <details className="upload-dropdown">
+              <details className="upload-dropdown" ref={uploadMenuRef}>
                 <summary className="upload-dropdown-trigger">
                   <span>
                     {loading ? "Processing..." : "Upload Evidence"}
@@ -459,6 +699,7 @@ function App() {
                       multiple
                       webkitdirectory=""
                       directory=""
+                      onClick={closeUploadMenu}
                       onChange={uploadFolder}
                       disabled={loading}
                     />
@@ -472,6 +713,7 @@ function App() {
                     <input
                       type="file"
                       hidden
+                      onClick={closeUploadMenu}
                       onChange={uploadFile}
                       disabled={loading}
                     />
@@ -504,7 +746,69 @@ function App() {
 
           <section className="content-panel">
 
-            {!selected ? (
+            {activeTab === "Search" ? (
+              <div className="result-block">
+                <div className="evidence-heading">
+                  <div>
+                    <span className="eyebrow">LOCAL RETRIEVAL</span>
+                    <h3>Search evidence</h3>
+                    <label className="muted" htmlFor="retrieval-scope">Search scope</label>
+                    <select id="retrieval-scope" value={retrievalScope} onChange={(event) => setRetrievalScope(event.target.value)}>
+                      <option value="legacy">Legacy unassigned evidence</option>
+                      {cases.map((item) => <option key={item.case_id} value={item.case_id}>{item.case_name}</option>)}
+                      <option value="all">All cases (cross-case)</option>
+                    </select>
+                    <button className="verify-button" onClick={createSearchCase}>Create case</button>
+                  </div>
+                  <button className="verify-button" onClick={rebuildSearchIndex} disabled={indexLoading}>
+                    {indexLoading ? "Building index..." : "Build / rebuild index"}
+                  </button>
+                </div>
+                <form onSubmit={runEvidenceSearch} className="search-form">
+                  <input
+                    className="search-input"
+                    aria-label="Evidence query"
+                    placeholder="English, Malayalam, Manglish, or an identifier"
+                    value={retrievalQuery}
+                    onChange={(event) => setRetrievalQuery(event.target.value)}
+                  />
+                  <button className="verify-button" disabled={retrievalLoading || !retrievalQuery.trim()}>
+                    {retrievalLoading ? "Searching..." : "Search"}
+                  </button>
+                </form>
+                {retrievalResponse && (
+                  <>
+                    <p>Classified as <strong>{retrievalResponse.classification?.query_class}</strong>. Ranking: {retrievalResponse.ranking}.</p>
+                    <p className="muted">Retrieval branches: {Object.entries(retrievalResponse.branches || {}).map(([branch, status]) => `${branch}: ${status}`).join(" · ") || "none"}</p>
+                    {retrievalResponse.transliteration_candidates?.length > 1 && (
+                      <p className="muted">Transliteration candidates: {retrievalResponse.transliteration_candidates.slice(1).map((candidate) => candidate.text).join(" · ")}</p>
+                    )}
+                    {retrievalResponse.results?.length ? retrievalResponse.results.map((result) => (
+                      <article className="metadata-item" key={result.chunk_id}>
+                        <div className="evidence-heading">
+                          <strong>{result.file_name}</strong>
+                          <button
+                            className="verify-button"
+                            onClick={() => {
+                              const record = evidence.find((item) => item.evidence_id === result.evidence_id);
+                              if (record) selectEvidence(record);
+                            }}
+                          >Open evidence</button>
+                        </div>
+                        <p>{result.chunk_text}</p>
+                        <small>
+                          Evidence {result.evidence_id} · Chunk {result.chunk_id} · SHA-256 {result.file_sha256}
+                          {result.page_number ? ` · Page ${result.page_number}` : ""}
+                          {result.message_number ? ` · Message ${result.message_number}` : ""}
+                        </small>
+                        <p className="muted">Method: {result.retrieval_method} · Branch ranks: {Object.entries(result.branch_ranks || {}).map(([branch, rank]) => `${branch} #${rank}`).join(", ")} · Final score: {Number(result.final_score).toFixed(4)} · Character offsets: {result.char_offset_start}–{result.char_offset_end}</p>
+                        {result.embedding_model && <p className="muted">Semantic model: {result.embedding_model} · revision {result.embedding_model_version} · index {result.index_version}</p>}
+                      </article>
+                    )) : <p className="muted">No matching evidence chunks. Build or rebuild the index after importing evidence.</p>}
+                  </>
+                )}
+              </div>
+            ) : !selected ? (
               <div className="welcome">
                 <div className="welcome-icon">⌕</div>
                 <h3>Select evidence to begin</h3>
@@ -527,6 +831,7 @@ function App() {
                   >
                     Verify integrity
                   </button>
+                  <button className="verify-button" onClick={deleteSelectedEvidence}>Delete document</button>
                 </div>
 
                 {activeTab === "Extract" && (
@@ -739,7 +1044,7 @@ function App() {
                   </div>
                 )}
 
-                {["Search", "Query", "Summary"].includes(activeTab) && (
+                {["Query", "Summary"].includes(activeTab) && (
                   <div className="welcome">
                     <h3>{activeTab} module</h3>
                     <p>
@@ -759,16 +1064,28 @@ function App() {
           <section className="content-panel folder-files-panel">
             <div className="evidence-heading">
               <div>
-                <span className="eyebrow">FOLDER UPLOAD</span>
-                <h3>Uploaded Folder Files</h3>
+                <span className="eyebrow">FOLDER EVIDENCE</span>
+                <h3>Managed Evidence Folders</h3>
               </div>
 
-              <span>{folderEvidence.length} files</span>
+              <span>{storedFolderCount} documents stored in {evidenceFolders.length} folder{evidenceFolders.length === 1 ? "" : "s"}</span>
             </div>
 
+            {evidenceFolders.length === 0 ? <p className="empty-text">No imported evidence folders.</p> : evidenceFolders.map((folder) => (
+              <article className="metadata-item" key={folder.folder_id}>
+                <div className="evidence-heading">
+                  <strong>{folder.folder_name}</strong>
+                  <button className="verify-button" onClick={() => deleteFolder(folder)}>Delete entire folder</button>
+                </div>
+                <small>{folder.evidence_count} documents · {folder.case_count} case associations · {folder.ingestion_type}</small>
+                <p className="muted">This removes every evidence record in the folder. Individual files cannot be excluded. Original source files are preserved.</p>
+              </article>
+            ))}
+
+            <h4>New folder files added this session: {folderEvidence.length}</h4>
             {folderEvidence.length === 0 ? (
               <p className="empty-text">
-                No folder files uploaded in this session yet.
+                No new folder files added since this page was opened. Duplicates are not counted here.
               </p>
             ) : (
               <div className="file-list folder-file-list">

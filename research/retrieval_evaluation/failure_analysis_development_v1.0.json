@@ -1,0 +1,987 @@
+[
+  {
+    "method": "A_bm25",
+    "query_id": "dev-02",
+    "query_type": "provenance",
+    "query_language": "en",
+    "query": "damaged outer evidence bag seal EV-004",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9173194127129571,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-005"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-006",
+      "bench-v1-chunk-056",
+      "bench-v1-chunk-046"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-03",
+    "query_type": "contradictory_evidence",
+    "query_language": "en",
+    "query": "blue backpack east versus west stairwell conflict",
+    "recall_at_10": 0.8,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7890980663628759,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-009"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-010",
+      "bench-v1-chunk-002",
+      "bench-v1-chunk-008"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-04",
+    "query_type": "multilingual",
+    "query_language": "ml",
+    "query": "പടിഞ്ഞാറൻ കോണിപ്പടിയിൽ നീല ബാക്ക്പാക്ക് കണ്ട സമയം",
+    "recall_at_10": 0.25,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7125794632086188,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-010",
+      "bench-v1-chunk-002",
+      "bench-v1-chunk-003"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-059",
+      "bench-v1-chunk-019"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-07",
+    "query_type": "semantic",
+    "query_language": "en",
+    "query": "Why could the camera not identify who entered the pharmacy?",
+    "recall_at_10": 0.5,
+    "mrr": 0.2,
+    "ndcg_at_10": 0.05069536999124979,
+    "first_relevant_rank": 5,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-013"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-002",
+      "bench-v1-chunk-012",
+      "bench-v1-chunk-001"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-10",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "arun paranju back door delivery aalu keri",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.688482449852666,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-019"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-020",
+      "bench-v1-chunk-012",
+      "bench-v1-chunk-080"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-11",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "USB-17 payroll_q4_2026.tar.gz WS-ACC-09",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9595049392424512,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-029"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-022"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-13",
+    "query_type": "paraphrase",
+    "query_language": "en",
+    "query": "Who disconnected or removed the flash storage after midnight?",
+    "recall_at_10": 0.5,
+    "mrr": 0.25,
+    "ndcg_at_10": 0.3563186228047794,
+    "first_relevant_rank": 4,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-024",
+      "bench-v1-chunk-023"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-001",
+      "bench-v1-chunk-092",
+      "bench-v1-chunk-096"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-14",
+    "query_type": "cross_language_ml",
+    "query_language": "ml",
+    "query": "രാത്രി പേറോൾ ഡാറ്റ പകർത്തിയ സംഭവം",
+    "recall_at_10": 0.25,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.492661526824024,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-027",
+      "bench-v1-chunk-030"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-029",
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-059"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-19",
+    "query_type": "multilingual",
+    "query_language": "ml",
+    "query": "പരീക്ഷാ പ്രിന്റ് റൂമിൽ രാവിലെ ശബ്ദം കേട്ട വൈരുദ്ധ്യ മൊഴി",
+    "recall_at_10": 0.3333333333333333,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7452525342261976,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-040",
+      "bench-v1-chunk-032"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-039",
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-029"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-20",
+    "query_type": "metadata_filter",
+    "query_language": "en",
+    "query": "lanyard badge manila envelope print room",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9173194127129571,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-034"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-033",
+      "bench-v1-chunk-032",
+      "bench-v1-chunk-037"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-23",
+    "query_type": "contradictory_evidence",
+    "query_language": "en",
+    "query": "KL-04-T-8821 van arrival time discrepancy bay-03",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.6129088003525526,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-049"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-042",
+      "bench-v1-chunk-050",
+      "bench-v1-chunk-043"
+    ]
+  },
+  {
+    "method": "A_bm25",
+    "query_id": "dev-24",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "driver sunil paranju van bay-03-il vannathu",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7911043622741993,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-049"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-050",
+      "bench-v1-chunk-080",
+      "bench-v1-chunk-040"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-02",
+    "query_type": "provenance",
+    "query_language": "en",
+    "query": "damaged outer evidence bag seal EV-004",
+    "recall_at_10": 1.0,
+    "mrr": 0.5,
+    "ndcg_at_10": 0.6182127765566526,
+    "first_relevant_rank": 2,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-036",
+      "bench-v1-chunk-006",
+      "bench-v1-chunk-058"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-03",
+    "query_type": "contradictory_evidence",
+    "query_language": "en",
+    "query": "blue backpack east versus west stairwell conflict",
+    "recall_at_10": 1.0,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.8123321588173382,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-003",
+      "bench-v1-chunk-010",
+      "bench-v1-chunk-002"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-04",
+    "query_type": "multilingual",
+    "query_language": "ml",
+    "query": "പടിഞ്ഞാറൻ കോണിപ്പടിയിൽ നീല ബാക്ക്പാക്ക് കണ്ട സമയം",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.929501860342222,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-003"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-002",
+      "bench-v1-chunk-010"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-06",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "TR-409 cabinet C-2 missing sedative vial tray",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.821621226472388,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-015",
+      "bench-v1-chunk-017"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-011",
+      "bench-v1-chunk-018",
+      "bench-v1-chunk-020"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-07",
+    "query_type": "semantic",
+    "query_language": "en",
+    "query": "Why could the camera not identify who entered the pharmacy?",
+    "recall_at_10": 1.0,
+    "mrr": 0.5,
+    "ndcg_at_10": 0.6254435063924523,
+    "first_relevant_rank": 2,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-019",
+      "bench-v1-chunk-013",
+      "bench-v1-chunk-012"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-09",
+    "query_type": "noisy_incomplete",
+    "query_language": "en",
+    "query": "corupt byte partial record 21:46",
+    "recall_at_10": 1.0,
+    "mrr": 0.25,
+    "ndcg_at_10": 0.43067655807339306,
+    "first_relevant_rank": 4,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-030",
+      "bench-v1-chunk-007",
+      "bench-v1-chunk-086"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-10",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "arun paranju back door delivery aalu keri",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.734985810997439,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-012"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-020",
+      "bench-v1-chunk-070",
+      "bench-v1-chunk-090"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-11",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "USB-17 payroll_q4_2026.tar.gz WS-ACC-09",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9480357878796094,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-029"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-022"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-12",
+    "query_type": "timestamp",
+    "query_language": "en",
+    "query": "2027-01-09 00:41 bulk read payroll",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9049495058460971,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-025"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-027",
+      "bench-v1-chunk-030",
+      "bench-v1-chunk-021"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-13",
+    "query_type": "paraphrase",
+    "query_language": "en",
+    "query": "Who disconnected or removed the flash storage after midnight?",
+    "recall_at_10": 0.0,
+    "mrr": 0.0,
+    "ndcg_at_10": 0.0,
+    "first_relevant_rank": null,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-024",
+      "bench-v1-chunk-023"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-089",
+      "bench-v1-chunk-063",
+      "bench-v1-chunk-093"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-14",
+    "query_type": "cross_language_ml",
+    "query_language": "ml",
+    "query": "രാത്രി പേറോൾ ഡാറ്റ പകർത്തിയ സംഭവം",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.6258764478439752,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-027"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-029",
+      "bench-v1-chunk-030",
+      "bench-v1-chunk-010"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-16",
+    "query_type": "provenance",
+    "query_language": "en",
+    "query": "cracked wax tamper seal SEAL-EX-04 HDD-EX-04",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9467676761267002,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-040"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-036",
+      "bench-v1-chunk-031",
+      "bench-v1-chunk-035"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-18",
+    "query_type": "timestamp",
+    "query_language": "en",
+    "query": "2027-01-14 06:21:08 print job QP-SEM6",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.8124242481930318,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-035"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-037",
+      "bench-v1-chunk-038",
+      "bench-v1-chunk-034"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-21",
+    "query_type": "semantic",
+    "query_language": "en",
+    "query": "parcel weight increased from 4.2 kg to 6.9 kg swap",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7424755638507395,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-041"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-048",
+      "bench-v1-chunk-045",
+      "bench-v1-chunk-050"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-22",
+    "query_type": "provenance",
+    "query_language": "en",
+    "query": "duplicate seal reprint SEAL-WH-505",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7181355392295934,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-047"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-045",
+      "bench-v1-chunk-048",
+      "bench-v1-chunk-041"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-23",
+    "query_type": "contradictory_evidence",
+    "query_language": "en",
+    "query": "KL-04-T-8821 van arrival time discrepancy bay-03",
+    "recall_at_10": 1.0,
+    "mrr": 0.5,
+    "ndcg_at_10": 0.6621036732174342,
+    "first_relevant_rank": 2,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-043",
+      "bench-v1-chunk-042",
+      "bench-v1-chunk-049"
+    ]
+  },
+  {
+    "method": "B_bge_m3",
+    "query_id": "dev-24",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "driver sunil paranju van bay-03-il vannathu",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7864386820782063,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-049"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-050",
+      "bench-v1-chunk-080",
+      "bench-v1-chunk-020"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-02",
+    "query_type": "provenance",
+    "query_language": "en",
+    "query": "damaged outer evidence bag seal EV-004",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9173194127129571,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-005"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-006",
+      "bench-v1-chunk-036",
+      "bench-v1-chunk-056"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-04",
+    "query_type": "multilingual",
+    "query_language": "ml",
+    "query": "പടിഞ്ഞാറൻ കോണിപ്പടിയിൽ നീല ബാക്ക്പാക്ക് കണ്ട സമയം",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.8652036130814662,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-003"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-029",
+      "bench-v1-chunk-089"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-06",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "TR-409 cabinet C-2 missing sedative vial tray",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9288473628259658,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-017"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-011",
+      "bench-v1-chunk-018",
+      "bench-v1-chunk-020"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-07",
+    "query_type": "semantic",
+    "query_language": "en",
+    "query": "Why could the camera not identify who entered the pharmacy?",
+    "recall_at_10": 1.0,
+    "mrr": 0.5,
+    "ndcg_at_10": 0.40943635496910824,
+    "first_relevant_rank": 2,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-012",
+      "bench-v1-chunk-011",
+      "bench-v1-chunk-083"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-10",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "arun paranju back door delivery aalu keri",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.6152122896663466,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-019"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-020",
+      "bench-v1-chunk-070",
+      "bench-v1-chunk-080"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-11",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "USB-17 payroll_q4_2026.tar.gz WS-ACC-09",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9595049392424512,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-029"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-022"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-12",
+    "query_type": "timestamp",
+    "query_language": "en",
+    "query": "2027-01-09 00:41 bulk read payroll",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9467676761267002,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-025"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-027",
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-022"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-13",
+    "query_type": "paraphrase",
+    "query_language": "en",
+    "query": "Who disconnected or removed the flash storage after midnight?",
+    "recall_at_10": 0.25,
+    "mrr": 0.1111111111111111,
+    "ndcg_at_10": 0.09193191116568539,
+    "first_relevant_rank": 9,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-024",
+      "bench-v1-chunk-023"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-030",
+      "bench-v1-chunk-083",
+      "bench-v1-chunk-001"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-14",
+    "query_type": "cross_language_ml",
+    "query_language": "ml",
+    "query": "രാത്രി പേറോൾ ഡാറ്റ പകർത്തിയ സംഭവം",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.5982318540006005,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-027"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-029",
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-030"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-23",
+    "query_type": "contradictory_evidence",
+    "query_language": "en",
+    "query": "KL-04-T-8821 van arrival time discrepancy bay-03",
+    "recall_at_10": 1.0,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.723894324717674,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-042",
+      "bench-v1-chunk-043",
+      "bench-v1-chunk-050"
+    ]
+  },
+  {
+    "method": "C_hybrid_bm25_bge_rrf",
+    "query_id": "dev-24",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "driver sunil paranju van bay-03-il vannathu",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7984848580994974,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-049"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-050",
+      "bench-v1-chunk-080",
+      "bench-v1-chunk-042"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-02",
+    "query_type": "provenance",
+    "query_language": "en",
+    "query": "damaged outer evidence bag seal EV-004",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9173194127129571,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-005"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-006",
+      "bench-v1-chunk-036",
+      "bench-v1-chunk-056"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-04",
+    "query_type": "multilingual",
+    "query_language": "ml",
+    "query": "പടിഞ്ഞാറൻ കോണിപ്പടിയിൽ നീല ബാക്ക്പാക്ക് കണ്ട സമയം",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.8652036130814662,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-003"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-029",
+      "bench-v1-chunk-089"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-05",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "west stairwell blue backpack 19:40 ente patrol note",
+    "recall_at_10": 1.0,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.6831312932610384,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-002",
+      "bench-v1-chunk-010",
+      "bench-v1-chunk-001"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-06",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "TR-409 cabinet C-2 missing sedative vial tray",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9288473628259658,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-017"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-011",
+      "bench-v1-chunk-018",
+      "bench-v1-chunk-020"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-07",
+    "query_type": "semantic",
+    "query_language": "en",
+    "query": "Why could the camera not identify who entered the pharmacy?",
+    "recall_at_10": 1.0,
+    "mrr": 0.5,
+    "ndcg_at_10": 0.40943635496910824,
+    "first_relevant_rank": 2,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-012",
+      "bench-v1-chunk-011",
+      "bench-v1-chunk-083"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-10",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "arun paranju back door delivery aalu keri",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.6246751358446322,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-019"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-020",
+      "bench-v1-chunk-070",
+      "bench-v1-chunk-040"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-11",
+    "query_type": "exact_keyword",
+    "query_language": "en",
+    "query": "USB-17 payroll_q4_2026.tar.gz WS-ACC-09",
+    "recall_at_10": 0.75,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9595049392424512,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-029"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-022"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-12",
+    "query_type": "timestamp",
+    "query_language": "en",
+    "query": "2027-01-09 00:41 bulk read payroll",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.9467676761267002,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-025"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-027",
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-022"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-13",
+    "query_type": "paraphrase",
+    "query_language": "en",
+    "query": "Who disconnected or removed the flash storage after midnight?",
+    "recall_at_10": 0.25,
+    "mrr": 0.1111111111111111,
+    "ndcg_at_10": 0.09193191116568539,
+    "first_relevant_rank": 9,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-025",
+      "bench-v1-chunk-024",
+      "bench-v1-chunk-023"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-030",
+      "bench-v1-chunk-083",
+      "bench-v1-chunk-001"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-14",
+    "query_type": "cross_language_ml",
+    "query_language": "ml",
+    "query": "രാത്രി പേറോൾ ഡാറ്റ പകർത്തിയ സംഭവം",
+    "recall_at_10": 0.5,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.5982318540006005,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-021",
+      "bench-v1-chunk-027"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-029",
+      "bench-v1-chunk-009",
+      "bench-v1-chunk-030"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-23",
+    "query_type": "contradictory_evidence",
+    "query_language": "en",
+    "query": "KL-04-T-8821 van arrival time discrepancy bay-03",
+    "recall_at_10": 1.0,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7513295432907737,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-042",
+      "bench-v1-chunk-043",
+      "bench-v1-chunk-050"
+    ]
+  },
+  {
+    "method": "D_full_search_hybrid",
+    "query_id": "dev-24",
+    "query_type": "manglish",
+    "query_language": "manglish",
+    "query": "driver sunil paranju van bay-03-il vannathu",
+    "recall_at_10": 0.6666666666666666,
+    "mrr": 1.0,
+    "ndcg_at_10": 0.7788383912096147,
+    "first_relevant_rank": 1,
+    "missed_relevant_chunk_ids": [
+      "bench-v1-chunk-049"
+    ],
+    "top3_retrieved_chunk_ids": [
+      "bench-v1-chunk-050",
+      "bench-v1-chunk-080",
+      "bench-v1-chunk-040"
+    ]
+  }
+]

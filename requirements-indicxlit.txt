@@ -1,0 +1,5 @@
+# Optional real IndicXlit runtime. On this Windows/Python 3.12 environment,
+# ai4bharat-transliteration 1.1.3 pulls an old Fairseq source build that fails
+# during package metadata generation (missing fairseq/version.txt). This file
+# is intentionally separate from requirements-retrieval.txt.
+ai4bharat-transliteration==1.1.3

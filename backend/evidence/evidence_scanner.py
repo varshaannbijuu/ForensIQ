@@ -1,5 +1,7 @@
 
 from pathlib import Path
+import logging
+import uuid
 
 from backend.evidence.hash_verifier import calculate_sha256
 from backend.evidence.file_classifier import identify_file
@@ -8,8 +10,11 @@ from backend.evidence.file_parser import extract_content
 
 from backend.evidence.evidence_registry import (
     register_evidence,
-    add_audit_log
+    add_audit_log,
+    find_evidence_by_hash,
 )
+
+logger = logging.getLogger("forensiq.scanner")
 
 
 def scan_folder(folder_path: str) -> dict:
@@ -22,6 +27,7 @@ def scan_folder(folder_path: str) -> dict:
     """
 
     root = Path(folder_path).resolve()
+    folder_id = uuid.uuid5(uuid.NAMESPACE_URL, f"forensiq:scan-folder:{root}").hex
 
     if not root.exists() or not root.is_dir():
         return {
@@ -52,6 +58,17 @@ def scan_folder(folder_path: str) -> dict:
             # Calculate SHA-256.
             file_hash = calculate_sha256(str(path))
 
+            existing = find_evidence_by_hash(file_hash)
+            if existing:
+                results.append({
+                    "evidence_id": existing[0]["evidence_id"],
+                    "file_name": path.name,
+                    "relative_path": str(path.relative_to(root)),
+                    "sha256": file_hash,
+                    "status": "duplicate",
+                })
+                continue
+
             # Identify actual file type.
             classification = identify_file(str(path))
 
@@ -67,7 +84,12 @@ def scan_folder(folder_path: str) -> dict:
                 sha256=file_hash,
                 file_type=classification,
                 metadata=metadata,
-                extraction=extraction
+                extraction=extraction,
+                folder_id=folder_id,
+                folder_name=root.name or str(root),
+                folder_source_reference=str(root),
+                folder_ingestion_type="authorized_scan",
+                relative_path=str(path.relative_to(root)),
             )
 
             # Record successful processing.
@@ -91,7 +113,8 @@ def scan_folder(folder_path: str) -> dict:
                 "status": "success"
             })
 
-        except Exception as error:
+        except Exception:
+            logger.exception("Folder scan item failed")
 
             files_failed += 1
 
@@ -99,7 +122,7 @@ def scan_folder(folder_path: str) -> dict:
                 "file_name": path.name,
                 "relative_path": str(path.relative_to(root)),
                 "status": "failed",
-                "error": str(error)
+                "error": "File could not be processed."
             })
 
     return {
