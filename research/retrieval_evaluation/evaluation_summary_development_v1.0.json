@@ -1,0 +1,110 @@
+{
+  "dataset_id": "forensiq-research-synthetic-v1.0",
+  "version": "1.0",
+  "split": "development",
+  "human_approved": false,
+  "human_approved_count": 0,
+  "scenario_disjointness": {
+    "disjoint": true,
+    "case_overlap": [],
+    "scenario_overlap": [],
+    "development_cases": [
+      "bench-v1-case-01",
+      "bench-v1-case-02",
+      "bench-v1-case-03",
+      "bench-v1-case-04",
+      "bench-v1-case-05"
+    ],
+    "test_cases": [
+      "bench-v1-case-06",
+      "bench-v1-case-07",
+      "bench-v1-case-08",
+      "bench-v1-case-09",
+      "bench-v1-case-10"
+    ]
+  },
+  "started_at": "2027-01-02T08:07:48.794449+00:00",
+  "finished_at": "2027-01-02T08:10:21.601467+00:00",
+  "environment": {
+    "python": "3.12.4",
+    "embedding_model": "BAAI/bge-m3",
+    "embedding_revision": "5617a9f61b028005a4858fdac845db406aefb181",
+    "embedding_dimensions": 1024,
+    "index_type": "IndexFlatIP",
+    "normalization": "l2-float32-v1",
+    "rrf_k": 60,
+    "indicxlit_status": "unavailable: IndicXlit is not installed; transliteration retrieval is unavailable.",
+    "multilingual_e5_large_status": "unavailable: incomplete local model weights"
+  },
+  "indexing": {
+    "db_path": "C:\\Users\\steny\\AppData\\Local\\Temp\\forensiq-bench-v1-i6h7sxxy\\benchmark_v1.sqlite",
+    "cases_created": 10,
+    "evidence_registered": 100,
+    "chunks_created_by_forensiq": 100,
+    "indexed_chunks": 100,
+    "created_chunks": 0,
+    "lexical_seconds": 2.5452692001126707,
+    "bge_m3_seconds": 88.16678349999711,
+    "bge_vectors": 100,
+    "rss_before_bytes": 40177664,
+    "rss_after_bytes": 2080821248,
+    "rss_delta_bytes": 2040643584
+  },
+  "overall": [
+    {
+      "method": "A_bm25",
+      "split": "development",
+      "mean_latency_ms": 7.1129880007356405,
+      "query_count": 25,
+      "excluded_count": 0,
+      "recall_at_5": 0.732,
+      "recall_at_10": 0.7786666666666666,
+      "mrr": 0.938,
+      "ndcg_at_10": 0.8265744808953656,
+      "strong_recall_at_5": 0.7966666666666667,
+      "strong_recall_at_10": 0.8366666666666667
+    },
+    {
+      "method": "B_bge_m3",
+      "split": "development",
+      "mean_latency_ms": 615.7420240249485,
+      "query_count": 25,
+      "excluded_count": 0,
+      "recall_at_5": 0.644,
+      "recall_at_10": 0.8133333333333332,
+      "mrr": 0.87,
+      "ndcg_at_10": 0.7932015409173667,
+      "strong_recall_at_5": 0.7933333333333333,
+      "strong_recall_at_10": 0.86
+    },
+    {
+      "method": "C_hybrid_bm25_bge_rrf",
+      "split": "development",
+      "mean_latency_ms": 622.962348042056,
+      "query_count": 25,
+      "excluded_count": 0,
+      "recall_at_5": 0.7086666666666666,
+      "recall_at_10": 0.86,
+      "mrr": 0.9444444444444444,
+      "ndcg_at_10": 0.8484213505792947,
+      "strong_recall_at_5": 0.78,
+      "strong_recall_at_10": 0.9266666666666667
+    },
+    {
+      "method": "D_full_search_hybrid",
+      "split": "development",
+      "mean_latency_ms": 665.2813559956849,
+      "query_count": 25,
+      "excluded_count": 0,
+      "recall_at_5": 0.6786666666666666,
+      "recall_at_10": 0.86,
+      "mrr": 0.9444444444444444,
+      "ndcg_at_10": 0.8387918646282464,
+      "strong_recall_at_5": 0.77,
+      "strong_recall_at_10": 0.9266666666666667
+    }
+  ],
+  "provenance_contract_pass_rate": 1.0,
+  "case_filter_accuracy": 1.0,
+  "failure_rows_count": 52
+}

@@ -1,0 +1,749 @@
+{
+  "dataset_id": "forensiq-research-synthetic-v1.0",
+  "version": "1.0",
+  "query_count": 50,
+  "development_count": 25,
+  "test_count": 25,
+  "split_policy": "Whole cases define disjoint evidence scenarios: Cases 01-05 (CASE-2027-014, CASE-2027-102..105) form the development split; Cases 06-10 (CASE-2027-106..110) form the held-out test split. No case or scenario is shared across splits.",
+  "queries": [
+    {
+      "query_id": "dev-01",
+      "scenario_id": "scen-c01-laptop",
+      "split": "development",
+      "query": "NB-LT-044 Room B-12 missing laptop",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact asset ID NB-LT-044 and room number."
+    },
+    {
+      "query_id": "dev-02",
+      "scenario_id": "scen-c01-seal",
+      "split": "development",
+      "query": "damaged outer evidence bag seal EV-004",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": null,
+      "tags": [
+        "provenance"
+      ],
+      "rationale": "Damaged seal provenance record for EV-004."
+    },
+    {
+      "query_id": "dev-03",
+      "scenario_id": "scen-c01-backpack-conflict",
+      "split": "development",
+      "query": "blue backpack east versus west stairwell conflict",
+      "query_type": "contradictory_evidence",
+      "query_language": "en",
+      "target_category": "witness_statement",
+      "case_id": null,
+      "tags": [
+        "contradictory_evidence"
+      ],
+      "rationale": "Conflicting east (Mira) vs west (Joel) stairwell sightings."
+    },
+    {
+      "query_id": "dev-04",
+      "scenario_id": "scen-c01-ml-backpack",
+      "split": "development",
+      "query": "പടിഞ്ഞാറൻ കോണിപ്പടിയിൽ നീല ബാക്ക്പാക്ക് കണ്ട സമയം",
+      "query_type": "multilingual",
+      "query_language": "ml",
+      "target_category": "multilingual_statement",
+      "case_id": null,
+      "tags": [
+        "multilingual",
+        "cross_language"
+      ],
+      "rationale": "Malayalam query for west stairwell backpack time."
+    },
+    {
+      "query_id": "dev-05",
+      "scenario_id": "scen-c01-manglish-joel",
+      "split": "development",
+      "query": "west stairwell blue backpack 19:40 ente patrol note",
+      "query_type": "manglish",
+      "query_language": "manglish",
+      "target_category": "manglish_statement",
+      "case_id": null,
+      "tags": [
+        "manglish"
+      ],
+      "rationale": "Manglish query with patrol note phrasing."
+    },
+    {
+      "query_id": "dev-06",
+      "scenario_id": "scen-c02-tray",
+      "split": "development",
+      "query": "TR-409 cabinet C-2 missing sedative vial tray",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact controlled tray identifier TR-409."
+    },
+    {
+      "query_id": "dev-07",
+      "scenario_id": "scen-c02-glare",
+      "split": "development",
+      "query": "Why could the camera not identify who entered the pharmacy?",
+      "query_type": "semantic",
+      "query_language": "en",
+      "target_category": "cctv_summary",
+      "case_id": null,
+      "tags": [
+        "semantic",
+        "paraphrase"
+      ],
+      "rationale": "Paraphrases fluorescent glare obscuring doorway."
+    },
+    {
+      "query_id": "dev-08",
+      "scenario_id": "scen-c02-access-scoped",
+      "split": "development",
+      "query": "denied entry keypad PH-DISP after hours",
+      "query_type": "metadata_filter",
+      "query_language": "en",
+      "target_category": "access_control",
+      "case_id": "bench-v1-case-02",
+      "tags": [
+        "metadata_filter",
+        "exact_keyword"
+      ],
+      "rationale": "Case-scoped access-control denied event."
+    },
+    {
+      "query_id": "dev-09",
+      "scenario_id": "scen-c02-noisy-log",
+      "split": "development",
+      "query": "corupt byte partial record 21:46",
+      "query_type": "noisy_incomplete",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "noisy_incomplete",
+        "timestamp"
+      ],
+      "rationale": "Matches misspelled 'corupt_byte_seq' and malformed timestamp."
+    },
+    {
+      "query_id": "dev-10",
+      "scenario_id": "scen-c02-manglish",
+      "split": "development",
+      "query": "arun paranju back door delivery aalu keri",
+      "query_type": "manglish",
+      "query_language": "manglish",
+      "target_category": "manglish_statement",
+      "case_id": null,
+      "tags": [
+        "manglish",
+        "contradictory_evidence"
+      ],
+      "rationale": "Manglish conflicting delivery-person statement."
+    },
+    {
+      "query_id": "dev-11",
+      "scenario_id": "scen-c03-usb",
+      "split": "development",
+      "query": "USB-17 payroll_q4_2026.tar.gz WS-ACC-09",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact USB drive, archive, and workstation ID."
+    },
+    {
+      "query_id": "dev-12",
+      "scenario_id": "scen-c03-timestamp",
+      "split": "development",
+      "query": "2027-01-09 00:41 bulk read payroll",
+      "query_type": "timestamp",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "timestamp"
+      ],
+      "rationale": "Exact date and time of SMB bulk read."
+    },
+    {
+      "query_id": "dev-13",
+      "scenario_id": "scen-c03-paraphrase",
+      "split": "development",
+      "query": "Who disconnected or removed the flash storage after midnight?",
+      "query_type": "paraphrase",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "semantic",
+        "paraphrase"
+      ],
+      "rationale": "Paraphrases USBSTOR mount window without naming USB-17."
+    },
+    {
+      "query_id": "dev-14",
+      "scenario_id": "scen-c03-ml-cross",
+      "split": "development",
+      "query": "രാത്രി പേറോൾ ഡാറ്റ പകർത്തിയ സംഭവം",
+      "query_type": "cross_language_ml",
+      "query_language": "ml",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "cross_language_ml",
+        "multilingual"
+      ],
+      "rationale": "Malayalam query retrieving English and Malayalam payroll theft records."
+    },
+    {
+      "query_id": "dev-15",
+      "scenario_id": "scen-c03-custody",
+      "split": "development",
+      "query": "Faraday bag FB-12 phone IMEI 356789012345103",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": null,
+      "tags": [
+        "provenance",
+        "exact_identifier"
+      ],
+      "rationale": "Custody entry for Faraday-bagged phone."
+    },
+    {
+      "query_id": "dev-16",
+      "scenario_id": "scen-c04-seal",
+      "split": "development",
+      "query": "cracked wax tamper seal SEAL-EX-04 HDD-EX-04",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": null,
+      "tags": [
+        "provenance",
+        "exact_identifier"
+      ],
+      "rationale": "Broken wax seal custody record."
+    },
+    {
+      "query_id": "dev-17",
+      "scenario_id": "scen-c04-ocr-noise",
+      "split": "development",
+      "query": "HDD-EX-O4 PRINT-SRV-O4 thermal sticker",
+      "query_type": "noisy_incomplete",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "noisy_incomplete"
+      ],
+      "rationale": "O/0 optical ambiguity on smudged thermal label."
+    },
+    {
+      "query_id": "dev-18",
+      "scenario_id": "scen-c04-print-time",
+      "split": "development",
+      "query": "2027-01-14 06:21:08 print job QP-SEM6",
+      "query_type": "timestamp",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "timestamp",
+        "exact_keyword"
+      ],
+      "rationale": "Timestamp of unauthorized exam paper printing."
+    },
+    {
+      "query_id": "dev-19",
+      "scenario_id": "scen-c04-ml-conflict",
+      "split": "development",
+      "query": "പരീക്ഷാ പ്രിന്റ് റൂമിൽ രാവിലെ ശബ്ദം കേട്ട വൈരുദ്ധ്യ മൊഴി",
+      "query_type": "multilingual",
+      "query_language": "ml",
+      "target_category": "multilingual_statement",
+      "case_id": null,
+      "tags": [
+        "multilingual",
+        "contradictory_evidence"
+      ],
+      "rationale": "Conflicting morning copier sound accounts in Malayalam."
+    },
+    {
+      "query_id": "dev-20",
+      "scenario_id": "scen-c04-scoped",
+      "split": "development",
+      "query": "lanyard badge manila envelope print room",
+      "query_type": "metadata_filter",
+      "query_language": "en",
+      "target_category": "cctv_summary",
+      "case_id": "bench-v1-case-04",
+      "tags": [
+        "metadata_filter",
+        "semantic"
+      ],
+      "rationale": "Case-scoped CCTV summary lookup."
+    },
+    {
+      "query_id": "dev-21",
+      "scenario_id": "scen-c05-weight",
+      "split": "development",
+      "query": "parcel weight increased from 4.2 kg to 6.9 kg swap",
+      "query_type": "semantic",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "semantic",
+        "paraphrase"
+      ],
+      "rationale": "Evidence of parcel substitution via weigh-scale jump."
+    },
+    {
+      "query_id": "dev-22",
+      "scenario_id": "scen-c05-reprint",
+      "split": "development",
+      "query": "duplicate seal reprint SEAL-WH-505",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "analyst_note",
+      "case_id": null,
+      "tags": [
+        "provenance",
+        "exact_identifier"
+      ],
+      "rationale": "Explains how outer seal looked intact."
+    },
+    {
+      "query_id": "dev-23",
+      "scenario_id": "scen-c05-van-conflict",
+      "split": "development",
+      "query": "KL-04-T-8821 van arrival time discrepancy bay-03",
+      "query_type": "contradictory_evidence",
+      "query_language": "en",
+      "target_category": "manglish_statement",
+      "case_id": null,
+      "tags": [
+        "contradictory_evidence",
+        "timestamp"
+      ],
+      "rationale": "Driver claims 15:30 vs dock log 15:09."
+    },
+    {
+      "query_id": "dev-24",
+      "scenario_id": "scen-c05-manglish",
+      "split": "development",
+      "query": "driver sunil paranju van bay-03-il vannathu",
+      "query_type": "manglish",
+      "query_language": "manglish",
+      "target_category": "manglish_statement",
+      "case_id": null,
+      "tags": [
+        "manglish"
+      ],
+      "rationale": "Manglish witness statement about van arrival."
+    },
+    {
+      "query_id": "dev-25",
+      "scenario_id": "scen-c05-noisy",
+      "split": "development",
+      "query": "wms sync timeout 15:20 scanner MED-SC-55",
+      "query_type": "noisy_incomplete",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "noisy_incomplete",
+        "timestamp"
+      ],
+      "rationale": "Truncated WMS sync timeout log line."
+    },
+    {
+      "query_id": "test-01",
+      "scenario_id": "scen-c06-imei",
+      "split": "test",
+      "query": "TAB-HOSP-62 IMEI 356789012345106",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact tablet ID and cellular IMEI."
+    },
+    {
+      "query_id": "test-02",
+      "scenario_id": "scen-c06-seal",
+      "split": "test",
+      "query": "torn evidence pouch seal SEAL-HO-606",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": null,
+      "tags": [
+        "provenance",
+        "exact_identifier"
+      ],
+      "rationale": "Torn evidence pouch seal on KL-EV-03."
+    },
+    {
+      "query_id": "test-03",
+      "scenario_id": "scen-c06-ml-light",
+      "split": "test",
+      "query": "രാത്രി റെക്കോർഡ്സ് റൂമിൽ ലൈറ്റ് കണ്ട മൊഴി",
+      "query_type": "multilingual",
+      "query_language": "ml",
+      "target_category": "multilingual_statement",
+      "case_id": null,
+      "tags": [
+        "multilingual",
+        "contradictory_evidence"
+      ],
+      "rationale": "Ward boy vs nurse conflicting recollections in Malayalam."
+    },
+    {
+      "query_id": "test-04",
+      "scenario_id": "scen-c06-manglish",
+      "split": "test",
+      "query": "binu paranju MED-REC-2 light kandu laundry bag",
+      "query_type": "manglish",
+      "query_language": "manglish",
+      "target_category": "manglish_statement",
+      "case_id": null,
+      "tags": [
+        "manglish"
+      ],
+      "rationale": "Manglish statement about laundry bag and light."
+    },
+    {
+      "query_id": "test-05",
+      "scenario_id": "scen-c06-timestamp",
+      "split": "test",
+      "query": "2027-01-22 02:19:52 unexpected disconnect",
+      "query_type": "timestamp",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "timestamp"
+      ],
+      "rationale": "Exact timestamp of tablet MDM disconnect."
+    },
+    {
+      "query_id": "test-06",
+      "scenario_id": "scen-c07-key",
+      "split": "test",
+      "query": "KEY-ATM-07 missing dual-custody key VV-01",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact missing ATM fascia key."
+    },
+    {
+      "query_id": "test-07",
+      "scenario_id": "scen-c07-hash",
+      "split": "test",
+      "query": "SHA-256 mismatch diagnostic export KN-EV-02",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "provenance",
+        "exact_keyword"
+      ],
+      "rationale": "Actual one-nibble SHA-256 mismatch."
+    },
+    {
+      "query_id": "test-08",
+      "scenario_id": "scen-c07-blackout",
+      "split": "test",
+      "query": "Why is there a gap in vestibule video recording?",
+      "query_type": "paraphrase",
+      "query_language": "en",
+      "target_category": "cctv_summary",
+      "case_id": null,
+      "tags": [
+        "semantic",
+        "paraphrase"
+      ],
+      "rationale": "Paraphrases UPS failover camera blackout."
+    },
+    {
+      "query_id": "test-09",
+      "scenario_id": "scen-c07-conflict",
+      "split": "test",
+      "query": "technician says ATM key returned teller disagrees",
+      "query_type": "contradictory_evidence",
+      "query_language": "en",
+      "target_category": "multilingual_statement",
+      "case_id": null,
+      "tags": [
+        "contradictory_evidence"
+      ],
+      "rationale": "Contradiction between technician and teller."
+    },
+    {
+      "query_id": "test-10",
+      "scenario_id": "scen-c07-scoped",
+      "split": "test",
+      "query": "denied entry VV-01 CR-712",
+      "query_type": "metadata_filter",
+      "query_language": "en",
+      "target_category": "access_control",
+      "case_id": "bench-v1-case-07",
+      "tags": [
+        "metadata_filter",
+        "exact_identifier"
+      ],
+      "rationale": "Case-scoped denied vestibule badge event."
+    },
+    {
+      "query_id": "test-11",
+      "scenario_id": "scen-c08-rfid",
+      "split": "test",
+      "query": "CNTR-PK-88 fake RFID tag 0000-88-FAKE",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact counterfeit RFID tag EPC."
+    },
+    {
+      "query_id": "test-12",
+      "scenario_id": "scen-c08-sightline",
+      "split": "test",
+      "query": "What blocked the rear doors during container stop?",
+      "query_type": "semantic",
+      "query_language": "en",
+      "target_category": "cctv_summary",
+      "case_id": null,
+      "tags": [
+        "semantic",
+        "paraphrase"
+      ],
+      "rationale": "Utility tractor obscuring rear container doors."
+    },
+    {
+      "query_id": "test-13",
+      "scenario_id": "scen-c08-noisy",
+      "split": "test",
+      "query": "serial bridge garbled 11:31 weigh-bridge",
+      "query_type": "noisy_incomplete",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "noisy_incomplete",
+        "timestamp"
+      ],
+      "rationale": "Garbled weigh-bridge timestamp log line."
+    },
+    {
+      "query_id": "test-14",
+      "scenario_id": "scen-c08-ml-cross",
+      "split": "test",
+      "query": "കണ്ടെയ്നർ വ്യാജ സീൽ മാറ്റിയ വിവരം",
+      "query_type": "cross_language_ml",
+      "query_language": "ml",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "cross_language_ml",
+        "multilingual"
+      ],
+      "rationale": "Malayalam query matching English and Malayalam seal-swap records."
+    },
+    {
+      "query_id": "test-15",
+      "scenario_id": "scen-c08-custody",
+      "split": "test",
+      "query": "counterfeit plastic seal tag tamper-evident sleeve",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": null,
+      "tags": [
+        "provenance"
+      ],
+      "rationale": "Custody entry for recovered fake seal."
+    },
+    {
+      "query_id": "test-16",
+      "scenario_id": "scen-c09-patch",
+      "split": "test",
+      "query": "PP-KT-09 CAB-F-09 cut fiber jumpers",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact fiber patch panel and cabinet."
+    },
+    {
+      "query_id": "test-17",
+      "scenario_id": "scen-c09-timestamp",
+      "split": "test",
+      "query": "2027-02-03 03:11:28 link_down SFP-12",
+      "query_type": "timestamp",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "timestamp",
+        "exact_keyword"
+      ],
+      "rationale": "Exact timestamp of SNMP loss-of-signal trap."
+    },
+    {
+      "query_id": "test-18",
+      "scenario_id": "scen-c09-manglish",
+      "split": "test",
+      "query": "jose paranju white car 03:00 muni hub",
+      "query_type": "manglish",
+      "query_language": "manglish",
+      "target_category": "manglish_statement",
+      "case_id": null,
+      "tags": [
+        "manglish",
+        "contradictory_evidence"
+      ],
+      "rationale": "Manglish neighbor sighting contradicting contractor."
+    },
+    {
+      "query_id": "test-19",
+      "scenario_id": "scen-c09-seal",
+      "split": "test",
+      "query": "SEAL-KT-909 peeled pouch latent lift",
+      "query_type": "provenance",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": null,
+      "tags": [
+        "provenance",
+        "exact_identifier"
+      ],
+      "rationale": "Chain-of-custody defect on peeled seal pouch."
+    },
+    {
+      "query_id": "test-20",
+      "scenario_id": "scen-c09-paraphrase",
+      "split": "test",
+      "query": "Were the optical cables damaged deliberately or by bending?",
+      "query_type": "paraphrase",
+      "query_language": "en",
+      "target_category": "device_examination",
+      "case_id": null,
+      "tags": [
+        "semantic",
+        "paraphrase"
+      ],
+      "rationale": "Paraphrases 45-degree clean blade cuts vs accidental bending."
+    },
+    {
+      "query_id": "test-21",
+      "scenario_id": "scen-c10-logger",
+      "split": "test",
+      "query": "TMP-LG-10 swapped with TMP-LG-99 CR-C3",
+      "query_type": "exact_keyword",
+      "query_language": "en",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "exact_keyword",
+        "exact_identifier"
+      ],
+      "rationale": "Exact logger serial swap."
+    },
+    {
+      "query_id": "test-22",
+      "scenario_id": "scen-c10-alarm-conflict",
+      "split": "test",
+      "query": "guard heard compressor alarm supervisor denies",
+      "query_type": "contradictory_evidence",
+      "query_language": "en",
+      "target_category": "multilingual_statement",
+      "case_id": null,
+      "tags": [
+        "contradictory_evidence"
+      ],
+      "rationale": "Conflicting compressor alarm accounts."
+    },
+    {
+      "query_id": "test-23",
+      "scenario_id": "scen-c10-ml-temp",
+      "split": "test",
+      "query": "വാക്സിൻ കോൾഡ് റൂമിലെ താപനില ലോഗർ മാറ്റിയത്",
+      "query_type": "cross_language_ml",
+      "query_language": "ml",
+      "target_category": "incident_report",
+      "case_id": null,
+      "tags": [
+        "cross_language_ml",
+        "multilingual"
+      ],
+      "rationale": "Malayalam cross-language query for cold-storage logger swap."
+    },
+    {
+      "query_id": "test-24",
+      "scenario_id": "scen-c10-noisy",
+      "split": "test",
+      "query": "csv row truncated sensor 04:25",
+      "query_type": "noisy_incomplete",
+      "query_language": "en",
+      "target_category": "server_access_log",
+      "case_id": null,
+      "tags": [
+        "noisy_incomplete",
+        "timestamp"
+      ],
+      "rationale": "Malformed truncated CSV telemetry line."
+    },
+    {
+      "query_id": "test-25",
+      "scenario_id": "scen-c10-scoped",
+      "split": "test",
+      "query": "analog chart recorder spikes 11.5 C",
+      "query_type": "metadata_filter",
+      "query_language": "en",
+      "target_category": "chain_of_custody",
+      "case_id": "bench-v1-case-10",
+      "tags": [
+        "metadata_filter",
+        "semantic"
+      ],
+      "rationale": "Case-scoped custody & analyst record for temperature spike."
+    }
+  ]
+}

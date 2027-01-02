@@ -23,6 +23,9 @@ from backend.evidence.evidence_registry import (
     get_evidence,
     get_extractions,
     get_chunks,
+    list_evidence_folders,
+    get_evidence_folder,
+    delete_evidence_records,
 )
 from backend.schemas import (
     CaseRecord,
@@ -130,7 +133,7 @@ def search_evidence(payload: dict):
     return {"status": "completed", "query": query, **results}
 
 
-def process_evidence_file(destination: Path, original_name: str, case_id: str | None = None):
+def process_evidence_file(destination: Path, original_name: str, case_id: str | None = None, *, folder_id: str | None = None, folder_name: str | None = None, folder_source_reference: str | None = None, relative_path: str | None = None, folder_ingestion_type: str = "upload"):
     """Hash, classify, extract and register one evidence file."""
 
     file_hash = calculate_sha256(str(destination))
@@ -168,6 +171,11 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
         case_id=case_id,
         source_reference=original_name,
         original_filename=original_name,
+        folder_id=folder_id,
+        folder_name=folder_name,
+        folder_source_reference=folder_source_reference,
+        folder_ingestion_type=folder_ingestion_type,
+        relative_path=relative_path,
     )
 
     add_audit_log(
@@ -357,6 +365,10 @@ async def upload_folder(
                     destination,
                     safe_path.name,
                     case_id,
+                    folder_id=folder_id,
+                    folder_name=safe_path.parts[0] if len(safe_path.parts) > 1 else f"Uploaded folder {folder_id[:8]}",
+                    folder_source_reference=str(folder_destination.resolve()),
+                    relative_path=str(safe_path),
                 )
                 if result["status"] == "success":
                     destination.chmod(destination.stat().st_mode & ~0o222)
@@ -420,6 +432,86 @@ def get_all_evidence():
 
     except Exception:
         raise HTTPException(status_code=500, detail="Could not retrieve evidence records.")
+
+
+@app.get("/api/folders")
+def get_evidence_folders_endpoint():
+    return list_evidence_folders()
+
+
+@app.get("/api/folders/{folder_id}")
+def get_evidence_folder_endpoint(folder_id: str):
+    folder = get_evidence_folder(folder_id)
+    if not folder or not folder["evidence_count"]:
+        raise HTTPException(status_code=404, detail="Evidence folder not found.")
+    return folder
+
+
+def _complete_evidence_deletion(evidence_ids: list[str], *, operation: str, folder_id: str | None = None):
+    from backend.retrieval.lexical import rebuild_lexical_indexes
+    from backend.retrieval.semantic import indexed_models, set_index_status
+
+    models = indexed_models()
+    deleted = delete_evidence_records(evidence_ids, operation=operation, folder_id=folder_id)
+    try:
+        lexical = rebuild_lexical_indexes()
+    except Exception as error:
+        logger.exception("Lexical repair failed after %s", operation)
+        raise HTTPException(status_code=503, detail="Evidence records were removed and audited, but lexical index repair failed. Retry index rebuild before searching.") from error
+
+    dense = {}
+    failed = {}
+    for model_name in models:
+        try:
+            dense[model_name] = rebuild_vector_index(model_name)
+        except Exception as error:
+            logger.exception("Dense index repair failed for %s", model_name)
+            set_index_status(model_name, "needs_repair", f"Evidence deletion completed; dense index rebuild failed: {error}")
+            failed[model_name] = str(error)
+    if failed:
+        raise HTTPException(status_code=503, detail={
+            "message": "Evidence records were removed and audited, but one or more dense indexes need repair. Stale dense results are blocked.",
+            "deleted_count": deleted["deleted_count"], "dense_index_repair": failed,
+        })
+    return {"status": "completed", "deleted_count": deleted["deleted_count"],
+            "deleted_chunks": deleted["chunk_count"], "source_files_preserved": True,
+            "lexical_index": lexical, "dense_indexes": dense}
+
+
+@app.post("/api/folders/{folder_id}/delete")
+def delete_folder_endpoint(folder_id: str, payload: dict):
+    folder = get_evidence_folder(folder_id)
+    if not folder or not folder["evidence_count"]:
+        raise HTTPException(status_code=404, detail="Evidence folder not found.")
+    expected = f"DELETE FOLDER {folder_id} ({folder['evidence_count']})"
+    if payload.get("confirm") != expected:
+        raise HTTPException(status_code=422, detail=f"Type exactly: {expected}")
+    with get_connection() as connection:
+        evidence_ids = [row[0] for row in connection.execute("SELECT evidence_id FROM evidence WHERE folder_id=? ORDER BY evidence_id", (folder_id,))]
+    return _complete_evidence_deletion(evidence_ids, operation="folder_evidence_deleted", folder_id=folder_id)
+
+
+@app.post("/api/evidence/{evidence_id}/delete")
+def delete_single_evidence_endpoint(evidence_id: str, payload: dict):
+    row = get_evidence(evidence_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Evidence not found.")
+    expected = f"DELETE EVIDENCE {evidence_id}"
+    if payload.get("confirm") != expected:
+        raise HTTPException(status_code=422, detail=f"Type exactly: {expected}")
+    return _complete_evidence_deletion([evidence_id], operation="evidence_deleted", folder_id=row.get("folder_id"))
+
+
+@app.post("/api/evidence/clear")
+def clear_all_evidence_endpoint(payload: dict):
+    with get_connection() as connection:
+        rows = connection.execute("SELECT evidence_id FROM evidence ORDER BY evidence_id").fetchall()
+    expected = f"CLEAR ALL EVIDENCE ({len(rows)})"
+    if payload.get("confirm") != expected:
+        raise HTTPException(status_code=422, detail=f"Type exactly: {expected}")
+    if not rows:
+        return {"status": "already_empty", "deleted_count": 0, "source_files_preserved": True}
+    return _complete_evidence_deletion([row["evidence_id"] for row in rows], operation="all_evidence_cleared")
 
 
 @app.post("/api/cases", response_model=CaseRecord, status_code=201)

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 DATABASE_PATH = Path("data/forensiq.db")
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _utc_now() -> str:
@@ -44,6 +44,13 @@ def initialize_database(db_path: str | Path | None = None) -> None:
             updated_at TEXT NOT NULL,
             case_status TEXT NOT NULL DEFAULT 'open' CHECK(case_status IN ('open','closed','archived'))
         )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS evidence_folders (
+            folder_id TEXT PRIMARY KEY,
+            folder_name TEXT NOT NULL,
+            source_reference TEXT NOT NULL DEFAULT '',
+            ingestion_type TEXT NOT NULL DEFAULT 'upload',
+            created_at TEXT NOT NULL
+        )""")
         connection.execute("""CREATE TABLE IF NOT EXISTS evidence (
             evidence_id TEXT PRIMARY KEY,
             file_name TEXT NOT NULL,
@@ -73,10 +80,38 @@ def initialize_database(db_path: str | Path | None = None) -> None:
             "declared_file_extension": "TEXT",
             "acquisition_timestamp": "TEXT",
             "processing_status": "TEXT NOT NULL DEFAULT 'processed'",
+            "folder_id": "TEXT REFERENCES evidence_folders(folder_id)",
+            "relative_path": "TEXT",
         }
         for name, definition in additions.items():
             if name not in evidence_columns:
                 connection.execute(f"ALTER TABLE evidence ADD COLUMN {name} {definition}")
+        # Preserve the historical audit trail after evidence removal. Existing
+        # logs retain their evidence_id as a historical reference, not a live FK.
+        if any(row["table"] == "evidence" for row in connection.execute("PRAGMA foreign_key_list(audit_logs)")):
+            connection.execute("""CREATE TABLE audit_logs_without_evidence_fk (
+                log_id INTEGER PRIMARY KEY AUTOINCREMENT, evidence_id TEXT,
+                action TEXT NOT NULL, details TEXT, timestamp TEXT NOT NULL)""")
+            connection.execute("INSERT INTO audit_logs_without_evidence_fk SELECT log_id,evidence_id,action,details,timestamp FROM audit_logs")
+            connection.execute("DROP TABLE audit_logs")
+            connection.execute("ALTER TABLE audit_logs_without_evidence_fk RENAME TO audit_logs")
+        # Recover folder grouping for previously uploaded folder trees whose
+        # persisted path already contains the generated folder directory.
+        for row in connection.execute("SELECT evidence_id,file_path,created_at FROM evidence WHERE folder_id IS NULL").fetchall():
+            stored = Path(row["file_path"])
+            folder_parent = next((part for part in stored.parents if part.name.startswith("folder_")), None)
+            if folder_parent is None:
+                continue
+            folder_id = folder_parent.name.removeprefix("folder_")
+            connection.execute("INSERT OR IGNORE INTO evidence_folders VALUES (?,?,?,?,?)", (
+                folder_id, folder_parent.name, str(folder_parent), "upload", row["created_at"],
+            ))
+            try:
+                relative_path = str(stored.relative_to(folder_parent))
+            except ValueError:
+                relative_path = stored.name
+            connection.execute("UPDATE evidence SET folder_id=?,relative_path=? WHERE evidence_id=?", (folder_id, relative_path, row["evidence_id"]))
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_evidence_folder ON evidence(folder_id)")
         connection.execute("""CREATE TABLE IF NOT EXISTS extractions (
             extraction_id TEXT PRIMARY KEY,
             evidence_id TEXT NOT NULL,
@@ -149,7 +184,7 @@ def list_cases(*, db_path: str | Path | None = None) -> list[dict[str, Any]]:
         return [dict(row) for row in connection.execute("SELECT * FROM cases ORDER BY created_at DESC")]
 
 
-def register_evidence(file_path: str, sha256: str, file_type: dict[str, Any], metadata: dict[str, Any], extraction: dict[str, Any], *, case_id: str | None = None, evidence_id: str | None = None, source_reference: str | None = None, original_filename: str | None = None, db_path: str | Path | None = None) -> str:
+def register_evidence(file_path: str, sha256: str, file_type: dict[str, Any], metadata: dict[str, Any], extraction: dict[str, Any], *, case_id: str | None = None, evidence_id: str | None = None, source_reference: str | None = None, original_filename: str | None = None, folder_id: str | None = None, folder_name: str | None = None, folder_source_reference: str | None = None, folder_ingestion_type: str = "upload", relative_path: str | None = None, db_path: str | Path | None = None) -> str:
     """Register an original and its first extraction while preserving legacy columns."""
     path = Path(file_path)
     if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256.lower()):
@@ -161,16 +196,22 @@ def register_evidence(file_path: str, sha256: str, file_type: dict[str, Any], me
     parser_name = "forensiq.file_parser.extract_content"
     parser_version = "1"
     with get_connection(db_path) as connection:
+        if folder_id:
+            connection.execute("INSERT OR IGNORE INTO evidence_folders VALUES (?,?,?,?,?)", (
+                folder_id, folder_name or folder_id, folder_source_reference or "",
+                folder_ingestion_type, now,
+            ))
         connection.execute("""INSERT INTO evidence (
             evidence_id,file_name,file_path,file_size,sha256,file_type,metadata,extracted_content,
             extraction_status,integrity_status,created_at,case_id,source_reference,detected_file_type,
-            declared_file_extension,processing_status
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+            declared_file_extension,processing_status,folder_id,relative_path
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             identifier, original_filename or path.name, str(path.resolve()), path.stat().st_size, sha256,
             json.dumps(file_type, ensure_ascii=False), json.dumps(metadata, ensure_ascii=False),
             content, extraction.get("extraction_status"), "baseline_recorded", now, case_id,
             source_reference or str(path.name), file_type.get("actual_extension"),
             file_type.get("extension"), "processed" if extraction.get("extraction_status") == "success" else "processing_failed",
+            folder_id, relative_path,
         ))
         connection.execute("INSERT INTO extractions VALUES (?,?,?,?,?,?,?,?)", (
             extraction_id, identifier, content, parser_name, parser_version, now,
@@ -253,3 +294,84 @@ def find_evidence_by_hash(sha256: str, *, db_path: str | Path | None = None) -> 
     with get_connection(db_path) as connection:
         rows = connection.execute("SELECT evidence_id,file_name,file_path,sha256,created_at,integrity_status FROM evidence WHERE sha256 = ? ORDER BY created_at ASC", (sha256,))
         return [dict(row) for row in rows]
+
+
+def list_evidence_folders(*, db_path: str | Path | None = None) -> list[dict[str, Any]]:
+    with get_connection(db_path) as connection:
+        rows = connection.execute("""SELECT f.folder_id,f.folder_name,f.source_reference,f.ingestion_type,
+            f.created_at,COUNT(e.evidence_id) AS evidence_count,
+            COUNT(DISTINCT e.case_id) AS case_count,
+            GROUP_CONCAT(DISTINCT e.case_id) AS case_ids
+            FROM evidence_folders f LEFT JOIN evidence e ON e.folder_id=f.folder_id
+            GROUP BY f.folder_id ORDER BY f.created_at DESC""").fetchall()
+        return [dict(row) for row in rows if row["evidence_count"]]
+
+
+def get_evidence_folder(folder_id: str, *, db_path: str | Path | None = None) -> dict[str, Any] | None:
+    with get_connection(db_path) as connection:
+        row = connection.execute("""SELECT f.folder_id,f.folder_name,f.source_reference,f.ingestion_type,
+            f.created_at,COUNT(e.evidence_id) AS evidence_count,
+            COUNT(DISTINCT e.case_id) AS case_count,GROUP_CONCAT(DISTINCT e.case_id) AS case_ids
+            FROM evidence_folders f LEFT JOIN evidence e ON e.folder_id=f.folder_id
+            WHERE f.folder_id=? GROUP BY f.folder_id""", (folder_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def delete_evidence_records(evidence_ids: list[str], *, operation: str, folder_id: str | None = None, initiated_by: str = "local_operator (unauthenticated)", db_path: str | Path | None = None) -> dict[str, Any]:
+    """Atomically audit and remove authoritative/relational/lexical evidence data.
+
+    Original files are intentionally preserved. FAISS files are repaired by the
+    retrieval layer after this transaction and are guarded by index state.
+    """
+    from backend.retrieval.lexical import initialize_lexical_indexes
+    from backend.retrieval.semantic import indexed_models
+
+    initialize_lexical_indexes()
+    models = indexed_models()
+    with get_connection(db_path) as connection:
+        ids = list(dict.fromkeys(evidence_ids))
+        if not ids:
+            raise ValueError("No evidence records were selected for deletion.")
+        placeholders = ",".join("?" for _ in ids)
+        rows = connection.execute(f"SELECT evidence_id,file_name,file_path,sha256,case_id,folder_id FROM evidence WHERE evidence_id IN ({placeholders})", ids).fetchall()
+        if len(rows) != len(ids):
+            raise ValueError("One or more selected evidence records no longer exist.")
+        items = [dict(row) for row in rows]
+        chunk_ids = [row[0] for row in connection.execute(f"SELECT chunk_id FROM chunks WHERE evidence_id IN ({placeholders})", ids)]
+        event = {
+            "operation": operation, "folder_id": folder_id, "initiated_by": initiated_by,
+            "affected_count": len(items), "evidence": [
+                {"evidence_id": item["evidence_id"], "sha256": item["sha256"], "case_id": item["case_id"], "file_name": item["file_name"]}
+                for item in items
+            ], "source_files_preserved": True,
+        }
+        connection.execute("INSERT INTO audit_logs(evidence_id,action,details,timestamp) VALUES(NULL,?,?,?)", (
+            operation, json.dumps(event, ensure_ascii=False), _utc_now(),
+        ))
+        if models:
+            connection.execute("""CREATE TABLE IF NOT EXISTS retrieval_index_state (
+                model_name TEXT PRIMARY KEY,status TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL)""")
+            for model_name in models:
+                connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (
+                    model_name, "needs_repair", "Evidence deletion is being finalized; rebuild the dense index.", _utc_now(),
+                ))
+        chunk_placeholders = ",".join("?" for _ in chunk_ids)
+        if chunk_ids:
+            for start in range(0, len(chunk_ids), 400):
+                batch = chunk_ids[start:start + 400]
+                batch_marks = ",".join("?" for _ in batch)
+                for table in ("retrieval_fts", "retrieval_trigram_fts", "retrieval_documents", "retrieval_indexes"):
+                    connection.execute(f"DELETE FROM {table} WHERE chunk_id IN ({batch_marks})", batch)
+                if "vector_mappings" in {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+                    connection.execute(f"DELETE FROM vector_mappings WHERE chunk_id IN ({batch_marks})", batch)
+            connection.execute(f"DELETE FROM chunks WHERE chunk_id IN ({chunk_placeholders})", chunk_ids)
+        # Clean any legacy orphaned derived rows as well as the known chunks.
+        for table in ("retrieval_fts", "retrieval_trigram_fts", "retrieval_documents"):
+            connection.execute(f"DELETE FROM {table} WHERE chunk_id NOT IN (SELECT chunk_id FROM chunks)")
+        connection.execute(f"DELETE FROM extractions WHERE evidence_id IN ({placeholders})", ids)
+        connection.execute(f"DELETE FROM evidence WHERE evidence_id IN ({placeholders})", ids)
+        if folder_id:
+            connection.execute("DELETE FROM evidence_folders WHERE folder_id=? AND NOT EXISTS (SELECT 1 FROM evidence WHERE folder_id=?)", (folder_id, folder_id))
+        if operation == "all_evidence_cleared":
+            connection.execute("DELETE FROM evidence_folders WHERE NOT EXISTS (SELECT 1 FROM evidence WHERE evidence.folder_id=evidence_folders.folder_id)")
+        return {"deleted_count": len(items), "chunk_count": len(chunk_ids), "evidence": items}

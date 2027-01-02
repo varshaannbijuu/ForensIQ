@@ -1,0 +1,45 @@
+{
+  "corpus_contract_validation": {
+    "total_chunks": 100,
+    "valid_evidence_chunk_contracts": 100,
+    "contract_pass_rate": 1.0,
+    "errors": []
+  },
+  "retrieval_provenance_overall": {
+    "total_retrieved_results": 958,
+    "complete_provenance_rate": 1.0,
+    "sha256_match_rate": 1.0,
+    "offset_slice_exact_match_rate": 1.0
+  },
+  "per_method": {
+    "A_bm25": {
+      "total_retrieved_results": 208,
+      "complete_provenance_count": 208,
+      "complete_provenance_rate": 1.0,
+      "sha256_match_rate": 1.0,
+      "offset_slice_exact_match_rate": 1.0
+    },
+    "B_bge_m3": {
+      "total_retrieved_results": 250,
+      "complete_provenance_count": 250,
+      "complete_provenance_rate": 1.0,
+      "sha256_match_rate": 1.0,
+      "offset_slice_exact_match_rate": 1.0
+    },
+    "C_hybrid_bm25_bge_rrf": {
+      "total_retrieved_results": 250,
+      "complete_provenance_count": 250,
+      "complete_provenance_rate": 1.0,
+      "sha256_match_rate": 1.0,
+      "offset_slice_exact_match_rate": 1.0
+    },
+    "D_full_search_hybrid": {
+      "total_retrieved_results": 250,
+      "complete_provenance_count": 250,
+      "complete_provenance_rate": 1.0,
+      "sha256_match_rate": 1.0,
+      "offset_slice_exact_match_rate": 1.0
+    }
+  },
+  "note": "search_fuzzy_manglish omits stored_path (not in required_fields above). All corpus files written with UTF-8 LF newlines to match manifest SHA-256 digests."
+}

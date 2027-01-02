@@ -68,3 +68,7 @@ After registration, ingestion creates stable chunks and rebuilds lexical derived
 
 No evidence rows or original files were reset or reassigned during this repair. The application does not provide a test-corpus reset endpoint; an operator must not use manual database deletion as a substitute for a reviewed, case-scoped reset procedure.
 
+## Deletion contract
+
+Folder membership is recorded in `evidence_folders` plus `evidence.folder_id` and `relative_path`. The deletion APIs are `POST /api/folders/{folder_id}/delete`, `POST /api/evidence/{evidence_id}/delete`, and `POST /api/evidence/clear`; each requires its documented exact confirmation phrase. Deletion audit events remain in the same SQLite `audit_logs` table with evidence IDs and hashes in event details. Source files are preserved. Relational and FTS cleanup is transactional; dense rebuild failures return 503 and leave model state `needs_repair`, which blocks dense results until a successful rebuild. See [DELETION_AND_RECOVERY.md](DELETION_AND_RECOVERY.md) for confirmation phrases and repair steps.
+

@@ -44,6 +44,7 @@ function App() {
   const [evidence, setEvidence] = useState([]);
   const [history, setHistory] = useState([]);
   const [cases, setCases] = useState([]);
+  const [evidenceFolders, setEvidenceFolders] = useState([]);
   const [retrievalScope, setRetrievalScope] = useState("legacy");
   const [selected, setSelected] = useState(null);
   const [folderEvidenceIds, setFolderEvidenceIds] = useState([]);
@@ -58,19 +59,21 @@ function App() {
 
   const loadData = useCallback(async () => {
     try {
-      const [evidenceResponse, historyResponse, casesResponse] = await Promise.all([
+      const [evidenceResponse, historyResponse, casesResponse, foldersResponse] = await Promise.all([
         fetch(`${API}/api/evidence`),
         fetch(`${API}/api/history`),
         fetch(`${API}/api/cases`),
+        fetch(`${API}/api/folders`),
       ]);
 
-      if (!evidenceResponse.ok || !historyResponse.ok || !casesResponse.ok) {
+      if (!evidenceResponse.ok || !historyResponse.ok || !casesResponse.ok || !foldersResponse.ok) {
         throw new Error("Could not load backend data.");
       }
 
       const evidenceData = await evidenceResponse.json();
       const historyData = await historyResponse.json();
       const caseData = await casesResponse.json();
+      const folderData = await foldersResponse.json();
 
       const records = Array.isArray(evidenceData)
         ? evidenceData
@@ -83,6 +86,7 @@ function App() {
       setEvidence(records);
       setHistory(historyRecords);
       setCases(Array.isArray(caseData) ? caseData : []);
+      setEvidenceFolders(Array.isArray(folderData) ? folderData : []);
 
       setSelected((previous) => {
         if (!previous?.evidence_id) return previous;
@@ -377,6 +381,75 @@ function App() {
     }
   }
 
+  async function deleteFolder(folder) {
+    const relatedCases = (folder.case_ids || "").split(",").filter(Boolean)
+      .map((id) => cases.find((item) => item.case_id === id)?.case_name || id);
+    const warning = `Delete the complete folder “${folder.folder_name}” and all ${folder.evidence_count} evidence documents? This affects every document in the folder${relatedCases.length ? `, across cases: ${relatedCases.join(", ")}` : ""}. Original source files will be preserved.`;
+    if (!window.confirm(warning)) return;
+    const confirm = window.prompt(`Type exactly to continue: DELETE FOLDER ${folder.folder_id} (${folder.evidence_count})`);
+    if (confirm == null) return;
+    try {
+      const response = await fetch(`${API}/api/folders/${encodeURIComponent(folder.folder_id)}/delete`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.message || "Folder deletion needs index repair.");
+      setSelected(null);
+      setMessage(`Removed ${result.deleted_count} evidence records from the complete folder. Original source files were preserved.`);
+      setMessageType("success");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
+  async function clearAllEvidence() {
+    const count = evidence.length;
+    if (!window.confirm(`Clear all ${count} imported evidence documents and derived retrieval data? Cases, application configuration, audit history, and original source files will be preserved.`)) return;
+    const confirm = window.prompt(`Type exactly to continue: CLEAR ALL EVIDENCE (${count})`);
+    if (confirm == null) return;
+    try {
+      const response = await fetch(`${API}/api/evidence/clear`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.message || "Clear all needs index repair.");
+      setSelected(null);
+      setMessage(`Cleared ${result.deleted_count} evidence records. Original source files and audit history were preserved.`);
+      setMessageType("success");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
+  async function deleteSelectedEvidence() {
+    if (!selected?.evidence_id) return;
+    const evidenceId = selected.evidence_id;
+    if (!window.confirm(`Delete this evidence document from ForensIQ? Its original source file will be preserved.`)) return;
+    const confirm = window.prompt(`Type exactly to continue: DELETE EVIDENCE ${evidenceId}`);
+    if (confirm == null) return;
+    try {
+      const response = await fetch(`${API}/api/evidence/${encodeURIComponent(evidenceId)}/delete`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : result.detail?.message || "Evidence deletion needs index repair.");
+      setSelected(null);
+      setMessage("Evidence record removed and retrieval indexes repaired. Original source file was preserved.");
+      setMessageType("success");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
+    }
+  }
+
   async function runEvidenceSearch(event) {
     event.preventDefault();
     if (!retrievalQuery.trim()) return;
@@ -451,7 +524,10 @@ function App() {
       <div className="workspace">
 
         <aside className="sidebar">
-          <div className="section-heading">EVIDENCE EXPLORER</div>
+          <div className="evidence-heading">
+            <div className="section-heading">EVIDENCE EXPLORER</div>
+            <button className="verify-button" onClick={clearAllEvidence} disabled={!evidence.length}>Clear all</button>
+          </div>
 
           <input
             className="search-input"
@@ -683,6 +759,7 @@ function App() {
                   >
                     Verify integrity
                   </button>
+                  <button className="verify-button" onClick={deleteSelectedEvidence}>Delete document</button>
                 </div>
 
                 {activeTab === "Extract" && (
@@ -921,6 +998,18 @@ function App() {
 
               <span>{folderEvidence.length} files</span>
             </div>
+
+            <h4>Managed evidence folders</h4>
+            {evidenceFolders.length === 0 ? <p className="empty-text">No imported evidence folders.</p> : evidenceFolders.map((folder) => (
+              <article className="metadata-item" key={folder.folder_id}>
+                <div className="evidence-heading">
+                  <strong>{folder.folder_name}</strong>
+                  <button className="verify-button" onClick={() => deleteFolder(folder)}>Delete entire folder</button>
+                </div>
+                <small>{folder.evidence_count} documents · {folder.case_count} case associations · {folder.ingestion_type}</small>
+                <p className="muted">This removes every evidence record in the folder. Individual files cannot be excluded. Original source files are preserved.</p>
+              </article>
+            ))}
 
             {folderEvidence.length === 0 ? (
               <p className="empty-text">

@@ -1,0 +1,230 @@
+{
+  "case_filter_checks": 30,
+  "case_filter_zero_leakage_passes": 30,
+  "case_filter_accuracy": 1.0,
+  "legacy_unassigned_isolation": {
+    "bm25_returned": 0,
+    "dense_returned": 0,
+    "hybrid_returned": 0,
+    "passed": true
+  },
+  "unsupported_metadata_filters": [
+    "evidence_type / category filter (not exposed in search_bm25, search_dense, search_hybrid, or POST /api/search)",
+    "language filter (not exposed)",
+    "date / timestamp range filter (not exposed)",
+    "evidence_id filter (not exposed)",
+    "tag / seal_status filter (not exposed)"
+  ],
+  "probe_details": [
+    {
+      "case_id": "bench-v1-case-01",
+      "method": "bm25",
+      "returned": 5,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-01",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-01",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-02",
+      "method": "bm25",
+      "returned": 5,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-02",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-02",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-03",
+      "method": "bm25",
+      "returned": 3,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-03",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-03",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-04",
+      "method": "bm25",
+      "returned": 3,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-04",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-04",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-05",
+      "method": "bm25",
+      "returned": 5,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-05",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-05",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-06",
+      "method": "bm25",
+      "returned": 4,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-06",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-06",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-07",
+      "method": "bm25",
+      "returned": 4,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-07",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-07",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-08",
+      "method": "bm25",
+      "returned": 6,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-08",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-08",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-09",
+      "method": "bm25",
+      "returned": 2,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-09",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-09",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-10",
+      "method": "bm25",
+      "returned": 3,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-10",
+      "method": "dense",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    },
+    {
+      "case_id": "bench-v1-case-10",
+      "method": "hybrid",
+      "returned": 10,
+      "leaked_count": 0,
+      "passed": true
+    }
+  ]
+}

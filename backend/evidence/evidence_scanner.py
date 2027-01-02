@@ -1,6 +1,7 @@
 
 from pathlib import Path
 import logging
+import uuid
 
 from backend.evidence.hash_verifier import calculate_sha256
 from backend.evidence.file_classifier import identify_file
@@ -26,6 +27,7 @@ def scan_folder(folder_path: str) -> dict:
     """
 
     root = Path(folder_path).resolve()
+    folder_id = uuid.uuid5(uuid.NAMESPACE_URL, f"forensiq:scan-folder:{root}").hex
 
     if not root.exists() or not root.is_dir():
         return {
@@ -82,7 +84,12 @@ def scan_folder(folder_path: str) -> dict:
                 sha256=file_hash,
                 file_type=classification,
                 metadata=metadata,
-                extraction=extraction
+                extraction=extraction,
+                folder_id=folder_id,
+                folder_name=root.name or str(root),
+                folder_source_reference=str(root),
+                folder_ingestion_type="authorized_scan",
+                relative_path=str(path.relative_to(root)),
             )
 
             # Record successful processing.

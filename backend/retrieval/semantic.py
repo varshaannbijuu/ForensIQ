@@ -138,12 +138,49 @@ def _chunk_fingerprint(rows) -> str:
     return digest.hexdigest()
 
 
+def _ensure_index_state(connection) -> None:
+    connection.execute("""CREATE TABLE IF NOT EXISTS retrieval_index_state (
+        model_name TEXT PRIMARY KEY, status TEXT NOT NULL, details TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL)""")
+
+
+def set_index_status(model_name: str, status: str, details: str = "") -> None:
+    with get_connection() as connection:
+        _ensure_index_state(connection)
+        connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (
+            model_name, status, details, datetime.now(timezone.utc).isoformat(),
+        ))
+
+
+def indexed_models() -> list[str]:
+    models = set()
+    with get_connection() as connection:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vector_mappings'").fetchone():
+            models.update(row[0] for row in connection.execute("SELECT DISTINCT model_name FROM vector_mappings"))
+    for model_name in _MODEL_SPECS:
+        index_path, metadata_path = _paths(model_name)
+        if index_path.exists() or metadata_path.exists():
+            models.add(model_name)
+    return sorted(models)
+
+
 def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
     """Rebuild an exact IndexFlatIP and its stable SQLite position mapping."""
     with get_connection() as connection:
+        _ensure_index_state(connection)
+        connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (model_name, "rebuilding", "Vector index rebuild is in progress.", datetime.now(timezone.utc).isoformat()))
         rows = connection.execute("""SELECT c.chunk_id,c.chunk_text FROM chunks c
             JOIN evidence e ON e.evidence_id=c.evidence_id ORDER BY c.chunk_id""").fetchall()
     if not rows:
+        index_path, metadata_path = _paths(model_name)
+        index_path.unlink(missing_ok=True)
+        metadata_path.unlink(missing_ok=True)
+        with get_connection() as connection:
+            if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vector_mappings'").fetchone():
+                connection.execute("DELETE FROM vector_mappings WHERE model_name=?", (model_name,))
+            connection.execute("DELETE FROM retrieval_indexes WHERE embedding_model=?", (_MODEL_SPECS[model_name][2],))
+            _ensure_index_state(connection)
+            connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (model_name, "empty", "No chunks remain.", datetime.now(timezone.utc).isoformat()))
         return {"model": model_name, "indexed_chunks": 0, "status": "empty"}
     # Check local model availability before loading the native FAISS extension.
     # This keeps lexical-only deployments independent of FAISS and avoids
@@ -184,6 +221,8 @@ def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
         connection.execute("DELETE FROM vector_mappings WHERE model_name=?", (model_name,))
         connection.executemany("INSERT INTO vector_mappings VALUES (?,?,?,?,?)", [(model_name, revision, index_version, pos, row["chunk_id"]) for pos, row in enumerate(rows)])
         connection.executemany("INSERT OR REPLACE INTO retrieval_indexes VALUES (?,?,?,?,?,?)", [(row["chunk_id"], _MODEL_SPECS[model_name][2], revision, int(vectors.shape[1]), index_version, datetime.now(timezone.utc).isoformat()) for row in rows])
+        _ensure_index_state(connection)
+        connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (model_name, "ready", "", datetime.now(timezone.utc).isoformat()))
     return {**{key: value for key, value in metadata.items() if key != "chunk_ids"}, "indexed_chunks": len(rows), "index_path": str(index_path)}
 
 
@@ -191,6 +230,11 @@ def search_dense(query: str, model_name: str = "bge-m3", limit: int = 10, *, cas
     if not 1 <= limit <= 50:
         raise ValueError("limit must be between 1 and 50")
     index_path, metadata_path = _paths(model_name)
+    with get_connection() as connection:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='retrieval_index_state'").fetchone():
+            state = connection.execute("SELECT status,details FROM retrieval_index_state WHERE model_name=?", (model_name,)).fetchone()
+            if state and state["status"] in {"rebuilding", "needs_repair"}:
+                raise RetrievalUnavailable(state["details"] or "Dense index needs repair; rebuild it before searching.")
     if not index_path.is_file() or not metadata_path.is_file():
         raise RetrievalUnavailable("Dense index is missing; rebuild the local vector index first.")
     try:
