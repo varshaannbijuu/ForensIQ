@@ -44,9 +44,10 @@ app = FastAPI(
 )
 logger = logging.getLogger("forensiq.api")
 
+_cors_origins = [origin.strip() for origin in os.getenv("FORENSIQ_CORS_ORIGINS", "http://localhost:5173").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -107,10 +108,20 @@ def search_evidence(payload: dict):
         raise HTTPException(status_code=422, detail="limit must be an integer from 1 to 50.")
     mode = payload.get("ranking", "rrf")
     weights = payload.get("weights")
+    case_id = payload.get("case_id")
+    all_cases = payload.get("all_cases", False)
+    if not isinstance(all_cases, bool) or (case_id is not None and not isinstance(case_id, str)):
+        raise HTTPException(status_code=422, detail="case_id must be a string and all_cases must be a boolean.")
+    if all_cases and case_id is not None:
+        raise HTTPException(status_code=422, detail="Choose a case or all_cases, not both.")
+    if case_id:
+        with get_connection() as connection:
+            if not connection.execute("SELECT 1 FROM cases WHERE case_id=?", (case_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Case not found.")
     if weights is not None and not isinstance(weights, dict):
         raise HTTPException(status_code=422, detail="weights must be an object.")
     try:
-        results = search_hybrid(query, limit, mode, weights)
+        results = search_hybrid(query, limit, mode, weights, case_id=case_id, all_cases=all_cases)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except Exception:
@@ -165,6 +176,23 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
         f"Uploaded and processed {original_name}",
     )
 
+    # Ingestion owns initial derived indexing. Dense failure is reported as a
+    # branch status and never rolls back the original or extracted evidence.
+    lexical_status = "unavailable"
+    dense_status = "unavailable"
+    try:
+        lexical_status = str(rebuild_lexical_indexes()["indexed_chunks"])
+    except Exception:
+        logger.exception("Automatic lexical indexing failed for %s", evidence_id)
+    try:
+        from backend.retrieval.semantic import rebuild_vector_index
+        dense_status = str(rebuild_vector_index().get("indexed_chunks", 0))
+    except RetrievalUnavailable as error:
+        dense_status = f"unavailable: {error}"
+    except Exception:
+        logger.exception("Automatic dense indexing failed for %s", evidence_id)
+        dense_status = "unavailable: index build failed"
+
     return {
         "status": "success",
         "evidence_id": evidence_id,
@@ -173,6 +201,7 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
         "classification": classification,
         "metadata": metadata,
         "extraction": extraction,
+        "retrieval_indexing": {"lexical": lexical_status, "dense": dense_status},
     }
 
 

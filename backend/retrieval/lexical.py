@@ -141,7 +141,7 @@ def _result_rows(sql: str, parameters: tuple[Any, ...]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-_RESULT_SELECT = """SELECT c.chunk_id,c.evidence_id,e.file_name,e.sha256 AS file_sha256,
+_RESULT_SELECT = """SELECT c.chunk_id,c.evidence_id,e.case_id,e.file_name,e.sha256 AS file_sha256,
     e.source_reference,c.chunk_text,c.page_number,c.message_number,c.char_offset_start,
     c.char_offset_end,c.extraction_id,e.file_path AS stored_path,bm25({index}) AS bm25_raw
     FROM {index} JOIN chunks c ON c.chunk_id = {index}.chunk_id
@@ -149,7 +149,15 @@ _RESULT_SELECT = """SELECT c.chunk_id,c.evidence_id,e.file_name,e.sha256 AS file
     WHERE {index} MATCH ? ORDER BY bm25({index}) LIMIT ?"""
 
 
-def search_bm25(query: str, limit: int = 10) -> list[dict[str, Any]]:
+def _scope_clause(case_id: str | None, all_cases: bool, alias: str = "e") -> tuple[str, tuple[Any, ...]]:
+    if all_cases:
+        return "1=1", ()
+    if case_id is None:
+        return f"{alias}.case_id IS NULL", ()
+    return f"{alias}.case_id = ?", (case_id,)
+
+
+def search_bm25(query: str, limit: int = 10, *, case_id: str | None = None, all_cases: bool = False) -> list[dict[str, Any]]:
     if not query.strip():
         return []
     if len(query) > 500:
@@ -160,13 +168,15 @@ def search_bm25(query: str, limit: int = 10) -> list[dict[str, Any]]:
     expression = _match_expression(query)
     if not expression:
         return []
-    results = _result_rows(_RESULT_SELECT.format(index="retrieval_fts"), (expression, limit))
+    scope, scope_params = _scope_clause(case_id, all_cases)
+    sql = _RESULT_SELECT.format(index="retrieval_fts").replace("WHERE retrieval_fts MATCH ?", f"WHERE retrieval_fts MATCH ? AND {scope}")
+    results = _result_rows(sql, (expression, *scope_params, limit))
     for rank, result in enumerate(results, 1):
         result.update({"branch": "bm25", "rank": rank, "score": -float(result.pop("bm25_raw"))})
     return results
 
 
-def search_trigram(query: str, limit: int = 10) -> list[dict[str, Any]]:
+def search_trigram(query: str, limit: int = 10, *, case_id: str | None = None, all_cases: bool = False) -> list[dict[str, Any]]:
     if not query.strip():
         return []
     if len(query) > 500:
@@ -178,13 +188,15 @@ def search_trigram(query: str, limit: int = 10) -> list[dict[str, Any]]:
         return []
     initialize_lexical_indexes()
     expression = '"' + normalized.replace('"', '""') + '"'
-    results = _result_rows(_RESULT_SELECT.format(index="retrieval_trigram_fts"), (expression, limit))
+    scope, scope_params = _scope_clause(case_id, all_cases)
+    sql = _RESULT_SELECT.format(index="retrieval_trigram_fts").replace("WHERE retrieval_trigram_fts MATCH ?", f"WHERE retrieval_trigram_fts MATCH ? AND {scope}")
+    results = _result_rows(sql, (expression, *scope_params, limit))
     for rank, result in enumerate(results, 1):
         result.update({"branch": "trigram", "rank": rank, "score": -float(result.pop("bm25_raw"))})
     return results
 
 
-def search_fuzzy_manglish(query: str, limit: int = 10, threshold: float = 0.72) -> list[dict[str, Any]]:
+def search_fuzzy_manglish(query: str, limit: int = 10, threshold: float = 0.72, *, case_id: str | None = None, all_cases: bool = False) -> list[dict[str, Any]]:
     """Bounded character-level fallback over Latin words in derived chunk text."""
     if not 0.5 <= threshold <= 1.0:
         raise ValueError("threshold must be between 0.5 and 1.0")
@@ -194,8 +206,10 @@ def search_fuzzy_manglish(query: str, limit: int = 10, threshold: float = 0.72) 
     if not tokens:
         return []
     with get_connection() as connection:
-        rows = connection.execute("""SELECT d.chunk_id,d.normalized_text FROM retrieval_documents d
-            ORDER BY d.chunk_id LIMIT 10000""").fetchall()
+        scope, scope_params = _scope_clause(case_id, all_cases)
+        rows = connection.execute(f"""SELECT d.chunk_id,d.normalized_text FROM retrieval_documents d
+            JOIN chunks c ON c.chunk_id=d.chunk_id JOIN evidence e ON e.evidence_id=c.evidence_id
+            WHERE {scope} ORDER BY d.chunk_id LIMIT 10000""", scope_params).fetchall()
         best: dict[str, tuple[float, str]] = {}
         for row in rows:
             document_tokens = [token for token in _QUERY_TOKEN_RE.findall(row["normalized_text"]) if token.isalpha() and token.isascii() and len(token) >= 4]
@@ -208,7 +222,7 @@ def search_fuzzy_manglish(query: str, limit: int = 10, threshold: float = 0.72) 
         return []
     placeholders = ",".join("?" for _ in ranked_ids)
     result_by_id = {row["chunk_id"]: row for row in _result_rows(
-        f"""SELECT c.chunk_id,c.evidence_id,e.file_name,e.sha256 AS file_sha256,e.source_reference,
+        f"""SELECT c.chunk_id,c.evidence_id,e.case_id,e.file_name,e.sha256 AS file_sha256,e.source_reference,
         c.chunk_text,c.page_number,c.message_number,c.char_offset_start,c.char_offset_end,c.extraction_id
         FROM chunks c JOIN evidence e ON e.evidence_id=c.evidence_id WHERE c.chunk_id IN ({placeholders})""", tuple(ranked_ids))}
     return [{**result_by_id[chunk_id], "branch": "fuzzy_edit_distance", "rank": rank,

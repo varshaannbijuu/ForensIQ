@@ -1,0 +1,36 @@
+{
+  "dataset_id": "forensiq-malayalam-manglish-synthetic-v1",
+  "purpose": "Development-only synthetic benchmark fixture for Malayalam, English, Manglish, and identifier retrieval. No real case or evidence content is included.",
+  "chunk_texts": {
+    "c01": "മഴയത്ത് റോഡിൽ വാഹനാപകടം നടന്നു. (A vehicle collision occurred on a wet road.)",
+    "c02": "The bank transfer receipt records a payment to Anoop on 2025-02-14.",
+    "c03": "CASE-401 contains the device seizure inventory and custody signatures.",
+    "c04": "അനൂപ് കൊച്ചിയിൽ കണ്ടുമുട്ടി; ഫോൺ കൈമാറിയതായി സന്ദേശം പറയുന്നു.",
+    "c05": "A witness reported that the phone was handed over near the bus station.",
+    "c06": "ente peru anup aanu; phone bus stand-il vechu കൈമാറി.",
+    "c07": "The extracted email says the account password was reset after midnight.",
+    "c08": "ബാങ്ക് ഇടപാട് രേഖയിൽ 45000 രൂപയുടെ പണമാറ്റം കാണുന്നു.",
+    "c09": "Transfer of INR 45000 is shown in the bank statement dated 2025-03-01.",
+    "c10": "IMEI 356789012345678 is associated with the seized handset.",
+    "c11": "കണ്ടുമുട്ടിയ സ്ഥലത്ത് നിരീക്ഷണ ക്യാമറ പ്രവർത്തിച്ചിരുന്നില്ല.",
+    "c12": "CCTV footage was unavailable at the location of the meeting."
+  },
+  "development": [
+    {"query_id":"d01","query":"വാഹന അപകടം മഴ റോഡ്","relevant_chunk_ids":["c01"],"class":"native_malayalam","identifier":false},
+    {"query_id":"d02","query":"bank transfer receipt Anoop","relevant_chunk_ids":["c02","c09"],"class":"english_conceptual","identifier":false},
+    {"query_id":"d03","query":"CASE-401 custody","relevant_chunk_ids":["c03"],"class":"identifier","identifier":true},
+    {"query_id":"d04","query":"anup phone bus stand-il","relevant_chunk_ids":["c05","c06"],"class":"manglish_code_mixed","identifier":false},
+    {"query_id":"d05","query":"45000 രൂപ ഇടപാട്","relevant_chunk_ids":["c08","c09"],"class":"code_mixed","identifier":false},
+    {"query_id":"d06","query":"CCTV ഇല്ല meeting സ്ഥലം","relevant_chunk_ids":["c11","c12"],"class":"code_mixed","identifier":false}
+  ],
+  "test": [
+    {"query_id":"t01","query":"മഴയിൽ വാഹന കൂട്ടിയിടി","relevant_chunk_ids":["c01"],"class":"native_malayalam","identifier":false},
+    {"query_id":"t02","query":"bank statement INR 45000","relevant_chunk_ids":["c08","c09"],"class":"english_conceptual","identifier":false},
+    {"query_id":"t03","query":"IMEI 356789012345678","relevant_chunk_ids":["c10"],"class":"identifier","identifier":true},
+    {"query_id":"t04","query":"kochiyil kandumutti phone kai maari","relevant_chunk_ids":["c04","c06"],"class":"manglish_code_mixed","identifier":false},
+    {"query_id":"t05","query":"password reset email midnight","relevant_chunk_ids":["c07"],"class":"english_conceptual","identifier":false},
+    {"query_id":"t06","query":"meeting place CCTV not available","relevant_chunk_ids":["c11","c12"],"class":"english_conceptual","identifier":false}
+  ],
+  "judgment_policy": "Chunk IDs are relevant if they state the same event or record as the query intent. Each query has at least one relevant item. Development queries are reserved for choosing weighted-fusion weights and thresholds; test queries must be evaluated once after those choices are frozen.",
+  "limitations": "This small synthetic fixture is an executable smoke benchmark, not a representative forensic corpus. It contains no human-reviewed real case material. Transliteration correctness must be judged against the listed expected chunks, and benchmark conclusions must not be generalized beyond this fixture."
+}

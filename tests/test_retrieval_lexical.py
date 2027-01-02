@@ -15,6 +15,7 @@ from backend.retrieval.lexical import (
 from backend.retrieval.hybrid import search_hybrid
 from backend.retrieval.transliteration import TransliterationUnavailable
 from backend.retrieval.query import classify_query
+from backend.retrieval import semantic
 from backend.retrieval.semantic import RetrievalUnavailable, load_embedder, rebuild_vector_index
 from backend.retrieval.transliteration import edit_distance, generate_candidates, similarity
 from backend.retrieval import transliteration
@@ -23,6 +24,9 @@ from backend.retrieval.evaluation import aggregate_metrics, query_metrics
 
 
 def setup_index(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORENSIQ_INDEX_DIR", str(tmp_path / "no-dense-index"))
+    monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "no-lexical-test-model"))
+    monkeypatch.setattr(semantic, "_MODELS", {})
     db = tmp_path / "retrieval.sqlite"
     monkeypatch.setattr(registry, "DATABASE_PATH", db)
     registry.initialize_database()
@@ -89,12 +93,15 @@ def test_query_classes_identifier_priority_and_edit_distance():
 
 def test_hybrid_exact_identifier_boost_and_missing_optional_models(tmp_path, monkeypatch):
     setup_index(tmp_path, monkeypatch)
+    monkeypatch.setattr(semantic, "_MODELS", {})
+    monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "not-downloaded"))
+    monkeypatch.setenv("FORENSIQ_INDEX_DIR", str(tmp_path / "empty-index"))
     rebuild_lexical_indexes()
     result = search_hybrid("CASE-2027-14", limit=5)
     assert result["classification"]["query_class"] == "IDENTIFIER"
     assert result["results"][0]["file_name"] == "mail.txt"
     assert "identifier_exact" in result["results"][0]["branch_ranks"]
-    assert result["branches"]["dense"].startswith("FAISS is required")
+    assert result["branches"]["dense"].startswith(("FAISS is required", "Dense index is missing"))
     with pytest.raises(RetrievalUnavailable):
         rebuild_vector_index()
     monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "not-downloaded"))

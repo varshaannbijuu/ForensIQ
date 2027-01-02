@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 function formatDate(value) {
   if (!value) return "Not available";
@@ -43,6 +43,8 @@ function App() {
   const [activeTab, setActiveTab] = useState("Extract");
   const [evidence, setEvidence] = useState([]);
   const [history, setHistory] = useState([]);
+  const [cases, setCases] = useState([]);
+  const [retrievalScope, setRetrievalScope] = useState("legacy");
   const [selected, setSelected] = useState(null);
   const [folderEvidenceIds, setFolderEvidenceIds] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -56,17 +58,19 @@ function App() {
 
   const loadData = useCallback(async () => {
     try {
-      const [evidenceResponse, historyResponse] = await Promise.all([
+      const [evidenceResponse, historyResponse, casesResponse] = await Promise.all([
         fetch(`${API}/api/evidence`),
         fetch(`${API}/api/history`),
+        fetch(`${API}/api/cases`),
       ]);
 
-      if (!evidenceResponse.ok || !historyResponse.ok) {
+      if (!evidenceResponse.ok || !historyResponse.ok || !casesResponse.ok) {
         throw new Error("Could not load backend data.");
       }
 
       const evidenceData = await evidenceResponse.json();
       const historyData = await historyResponse.json();
+      const caseData = await casesResponse.json();
 
       const records = Array.isArray(evidenceData)
         ? evidenceData
@@ -78,6 +82,7 @@ function App() {
 
       setEvidence(records);
       setHistory(historyRecords);
+      setCases(Array.isArray(caseData) ? caseData : []);
 
       setSelected((previous) => {
         if (!previous?.evidence_id) return previous;
@@ -116,6 +121,7 @@ function App() {
     try {
       const formData = new FormData();
       formData.append("file", file);
+      if (retrievalScope !== "legacy" && retrievalScope !== "all") formData.append("case_id", retrievalScope);
 
       const response = await fetch(`${API}/api/upload`, {
         method: "POST",
@@ -179,6 +185,7 @@ function App() {
           file.webkitRelativePath || file.name
         );
       });
+      if (retrievalScope !== "legacy" && retrievalScope !== "all") formData.append("case_id", retrievalScope);
 
       const response = await fetch(`${API}/api/upload-folder`, {
         method: "POST",
@@ -317,17 +324,56 @@ function App() {
 
   async function rebuildSearchIndex() {
     setIndexLoading(true);
+    setMessage("Building the local lexical index and BGE dense index...");
+    setMessageType("info");
     try {
-      const response = await fetch(`${API}/api/search/rebuild`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || "Could not build the search index.");
-      setMessage(`Local lexical index ready: ${result.indexed_chunks} chunks.`);
-      setMessageType("success");
+      const lexicalResponse = await fetch(`${API}/api/search/rebuild`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const lexical = await lexicalResponse.json();
+      if (!lexicalResponse.ok) throw new Error(lexical.detail || "Could not build the lexical index.");
+
+      let denseStatus = "unavailable";
+      try {
+        const denseResponse = await fetch(`${API}/api/search/rebuild-vectors`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "bge-m3" }),
+        });
+        const dense = await denseResponse.json();
+        denseStatus = denseResponse.ok
+          ? `${dense.indexed_chunks} vectors (${dense.dimensions} dimensions)`
+          : `unavailable: ${dense.detail || "model/index build failed"}`;
+      } catch (error) {
+        denseStatus = `unavailable: ${error.message}`;
+      }
+
+      setMessage(`Lexical: ${lexical.indexed_chunks} chunks. BGE-M3 dense: ${denseStatus}. IndicXlit availability is shown for Manglish queries.`);
+      setMessageType(denseStatus.startsWith("unavailable") ? "warning" : "success");
     } catch (error) {
       setMessage(error.message);
       setMessageType("error");
     } finally {
       setIndexLoading(false);
+    }
+  }
+
+  async function createSearchCase() {
+    const caseName = window.prompt("Name the new case:");
+    if (!caseName?.trim()) return;
+    try {
+      const response = await fetch(`${API}/api/cases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ case_name: caseName.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Could not create case.");
+      setCases((previous) => [result, ...previous]);
+      setRetrievalScope(result.case_id);
+      setMessage(`Created case ${result.case_name}. New evidence will be assigned to it while selected.`);
+      setMessageType("success");
+    } catch (error) {
+      setMessage(error.message);
+      setMessageType("error");
     }
   }
 
@@ -340,7 +386,7 @@ function App() {
       const response = await fetch(`${API}/api/search`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: retrievalQuery, limit: 10 }),
+        body: JSON.stringify({ query: retrievalQuery, limit: 10, ...(retrievalScope === "all" ? { all_cases: true } : retrievalScope === "legacy" ? {} : { case_id: retrievalScope }) }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || "Evidence search failed.");
@@ -358,9 +404,11 @@ function App() {
     setActiveTab("Extract");
   }
 
-  const visibleEvidence = evidence.filter((item) =>
-    item.file_name?.toLowerCase().includes(search.toLowerCase())
-  );
+  const visibleEvidence = evidence.filter((item) => {
+    const matchesScope = retrievalScope === "all"
+      || (retrievalScope === "legacy" ? item.case_id == null : item.case_id === retrievalScope);
+    return matchesScope && item.file_name?.toLowerCase().includes(search.toLowerCase());
+  });
 
   const folderEvidence = evidence.filter((item) =>
     folderEvidenceIds.includes(item.evidence_id)
@@ -556,6 +604,13 @@ function App() {
                   <div>
                     <span className="eyebrow">LOCAL RETRIEVAL</span>
                     <h3>Search evidence</h3>
+                    <label className="muted" htmlFor="retrieval-scope">Search scope</label>
+                    <select id="retrieval-scope" value={retrievalScope} onChange={(event) => setRetrievalScope(event.target.value)}>
+                      <option value="legacy">Legacy unassigned evidence</option>
+                      {cases.map((item) => <option key={item.case_id} value={item.case_id}>{item.case_name}</option>)}
+                      <option value="all">All cases (cross-case)</option>
+                    </select>
+                    <button className="verify-button" onClick={createSearchCase}>Create case</button>
                   </div>
                   <button className="verify-button" onClick={rebuildSearchIndex} disabled={indexLoading}>
                     {indexLoading ? "Building index..." : "Build / rebuild index"}
@@ -576,9 +631,10 @@ function App() {
                 {retrievalResponse && (
                   <>
                     <p>Classified as <strong>{retrievalResponse.classification?.query_class}</strong>. Ranking: {retrievalResponse.ranking}.</p>
-                    {Object.entries(retrievalResponse.branches || {}).filter(([, status]) => status !== "available").map(([branch, status]) => (
-                      <p className="muted" key={branch}>{branch}: {status}</p>
-                    ))}
+                    <p className="muted">Retrieval branches: {Object.entries(retrievalResponse.branches || {}).map(([branch, status]) => `${branch}: ${status}`).join(" · ") || "none"}</p>
+                    {retrievalResponse.transliteration_candidates?.length > 1 && (
+                      <p className="muted">Transliteration candidates: {retrievalResponse.transliteration_candidates.slice(1).map((candidate) => candidate.text).join(" · ")}</p>
+                    )}
                     {retrievalResponse.results?.length ? retrievalResponse.results.map((result) => (
                       <article className="metadata-item" key={result.chunk_id}>
                         <div className="evidence-heading">
@@ -597,7 +653,8 @@ function App() {
                           {result.page_number ? ` · Page ${result.page_number}` : ""}
                           {result.message_number ? ` · Message ${result.message_number}` : ""}
                         </small>
-                        <p className="muted">Method: {result.retrieval_method} · RRF/weighted score: {Number(result.final_score).toFixed(4)} · Character offsets: {result.char_offset_start}–{result.char_offset_end}</p>
+                        <p className="muted">Method: {result.retrieval_method} · Branch ranks: {Object.entries(result.branch_ranks || {}).map(([branch, rank]) => `${branch} #${rank}`).join(", ")} · Final score: {Number(result.final_score).toFixed(4)} · Character offsets: {result.char_offset_start}–{result.char_offset_end}</p>
+                        {result.embedding_model && <p className="muted">Semantic model: {result.embedding_model} · revision {result.embedding_model_version} · index {result.index_version}</p>}
                       </article>
                     )) : <p className="muted">No matching evidence chunks. Build or rebuild the index after importing evidence.</p>}
                   </>

@@ -12,36 +12,49 @@
 
 **NOT STARTED.** Phase 3 work was interrupted before implementation. Existing partial upload limits, scan-root allowlisting, path traversal checks, duplicate behavior and read-only permissions were added during Phase 2 work, but full Phase 3 requirements have not been met or validated.
 
-## Intelligent retrieval — current implementation
+## Phase 8 — Local AI retrieval
 
-**PASS WITH LIMITATIONS (lexical prototype); overall retrieval module is incomplete.**
+**PARTIAL. BGE-M3 semantic retrieval is operational locally; Phase 8 acceptance remains open.**
 
-- Added Unicode NFC/casefold derived normalization, stable chunking from extraction records, SQLite FTS5 unicode61 BM25, a separate FTS5 trigram index, and index rebuild support.
-- Added rule-based query classes, regex identifier detection, SQL exact identifier lookup and deterministic boost, RRF, and experimental min/max normalized weighted score fusion requiring caller-provided weights.
-- Added optional local BGE-M3 / multilingual-e5-large adapters, exact FAISS IndexFlatIP build and stable SQLite vector mappings. Actual model indexing/search is unavailable in this environment.
-- Added an IndicXlit adapter, multiple candidate representation handling, identifier shielding and character edit-distance fallback. Actual IndicXlit inference is unavailable in this environment; candidate confidence remains null because the documented `XlitEngine.translit_word` output provides candidate strings without scores.
-- Connected the Search tab to lexical/hybrid endpoints with index rebuild, ranked provenance and branch availability messaging.
+- Preserved the existing lexical path and passed its regression cases.
+- BGE-M3 is provisioned at pinned revision `5617a9f61b028005a4858fdac845db406aefb181`. Its 2,271,145,830-byte checkpoint SHA-256 matches the public model manifest.
+- Project `.venv` BGE stack is Python 3.12.4, Torch 2.16.0+cpu, FlagEmbedding 1.4.2, sentence-transformers 6.3.0, Transformers 5.27.1 and FAISS 1.16.1. Actual local CPU inference produced normalized 1,024-dimensional English, Malayalam and Manglish vectors.
+- Added BGE-generated vector insertion, persistence/reload, semantic query and provenance tests. Added index metadata (IndexFlatIP, count, normalization, mapping version, corpus fingerprint and index SHA-256) and stale/corrupt index refusal.
+- multilingual-e5-large is not provisioned. Its 2,239,611,368-byte weight was still zero-byte incomplete after a pinned resumable snapshot attempt; a 1 MiB range ran at ~0.24 MB/s.
+- AI4Bharat IndicXlit/Fairseq remain unavailable after Fairseq metadata failure (`fairseq/version.txt` missing). CTranslate2 4.6.3 exists only in system Python; no supported conversion path was established or forced. WSL distro enumeration returned `Wsl/ E_ACCESSDENIED`.
+- The synthetic dataset has 12 chunks with 6 development and 6 test queries. A/B/C BGE and lexical results plus development-tuned weighted comparison are in `docs/RETRIEVAL_EVALUATION.md`. D and complete E remain unavailable; no general performance claim is made.
+- Actual BGE model loading and retrieval were run with Hugging Face/Transformers offline flags. OS/process network isolation was not tested.
+- Frontend now supports `VITE_API_URL` and configurable `FORENSIQ_CORS_ORIGINS`, but the isolated API browser test did not become reachable on a free port. Browser workflow is unverified.
 
-### Environment and verification
+### Verification commands and results (prior Phase 8 run)
 
-- Python 3.12.4; SQLite 3.45.3 with FTS5 and trigram support.
-- Current virtualenv does not include FAISS, FlagEmbedding, Sentence Transformers, Transformers, Torch, CTranslate2 or `ai4bharat.transliteration`. No model directories were found in the project.
-- Most recent `python -m compileall -q backend tests`: passed.
-- Most recent `python -m pytest -q`: **17 passed**, 2 existing FastAPI `on_event` deprecation warnings.
-- `npm run lint`: passed. `npm run build`: passed. Browser behavior was not manually exercised.
-- Tests cover normalization, Malayalam/Latin BM25, trigram, generated chunks, query classification, identifier boost, explicit weighted fusion, synthetic IndicXlit adapter output, edit-distance fallback, real HTTP lexical search and prior Phase 2 contracts.
-- Actual BGE-M3/E5 inference, FAISS persistence/search, IndicXlit inference, CTranslate2 conversion, outbound-network blocking, retrieval benchmark and frontend lint/build are not verified.
+- Earlier full regression command: `$env:KMP_DUPLICATE_LIB_OK='TRUE'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; .venv\Scripts\python.exe -m pytest -s -q` — **22 passed, 1 skipped, 2 FastAPI `on_event` deprecation warnings**, 70.83 seconds. This predates the isolation changes below and is not the current full-suite result.
+- Earlier model-focused test: **5 passed, 1 skipped**. E5 skipped due missing/incomplete weights.
+- Benchmark: `.venv\Scripts\python.exe scripts\evaluate_retrieval_dataset.py` — actual BGE A/B/C and dev-only selected weighted fusion; results documented in `docs/RETRIEVAL_EVALUATION.md`.
+- Compile: `.venv\Scripts\python.exe -m compileall -q backend tests scripts` passed; frontend `npm run lint` and `npm run build` passed; `git diff --check` passed; `.venv\Scripts\python.exe -m pip check` reports no broken requirements.
+- Windows FAISS pytest requires `-s` and `KMP_DUPLICATE_LIB_OK=TRUE`; without capture workaround the earlier native exception was `0xc0000008`.
 
-### Known limitations and risks
+Detailed records: `docs/LOCAL_MODEL_ENVIRONMENT_DIAGNOSIS.md`, `docs/SEMANTIC_MODEL_PROVISIONING.md`, `docs/INDICXLIT_RUNTIME_SETUP.md`, `docs/SEMANTIC_RETRIEVAL_VERIFICATION.md`, `docs/TRANSLITERATION_VERIFICATION.md`, `docs/RETRIEVAL_EVALUATION.md` and `docs/PHASE_8_COMPLETION_REPORT.md`.
 
-- No local model weights or retrieval dependencies were acquired. Semantic retrieval returns an explicit unavailable status; Manglish uses edit-distance fallback when IndicXlit is absent.
-- No five-way ablation dataset/results or measured model/ranking comparison exists. Do not describe prototype retrieval as complete or claim performance gains.
-- FTS5 tokenization is tested against small synthetic Malayalam/English fixtures, not a representative corpus.
-- Weighted fusion is implemented but not tuned on development data; RRF is the default.
-- The frontend source was updated and lint/build pass; browser behavior remains unverified.
-- Model loading sets Hugging Face offline environment variables, but OS-level outbound network blocking was not tested.
-- Existing project has sample and incoming files under ignored `data/`; automated tests use synthetic temporary fixtures and do not index the existing application DB.
+### Remaining acceptance blockers
 
-## Next work before retrieval completion
+Complete and verify E5, install and test actual IndicXlit, complete configurations D/E and transliteration metrics, run a browser workflow against an isolated test API, and perform controlled network-denied offline verification. Phase 3 evidence hardening remains separately unfinished.
 
-Install and locally provision the agreed optional dependencies and models, verify IndicXlit inference and CTranslate2 compatibility evidence, run model-backed tests, construct separated development/test relevance judgments, complete ablations, and verify frontend build/workflows. Keep Phase 3 evidence hardening as a distinct unfinished phase.
+## Evidence isolation and retrieval lifecycle repair (current)
+
+**Implemented with limitations; no original evidence files or rows were reset.** Read-only inspection of `data/forensiq.db` found 28 evidence rows, zero cases, and all 28 with `case_id IS NULL`; 13 original filenames contain “Authcor.” The previous retrieval code searched all chunks without case filtering, allowing legacy records to appear in every search. “Authcor” was not a case record in this database.
+
+- Lexical BM25/trigram, fuzzy Manglish fallback, exact identifier search, and dense retrieval now share scopes: one case, legacy unassigned (default), or explicitly requested all-cases. Results expose `case_id` and the chosen scope. The frontend has a scope picker and create-case control; selecting a case applies it to later uploads.
+- Ingestion creates chunks and refreshes lexical indexes automatically. It attempts dense rebuild and reports unavailable status without rolling back evidence. Rebuilds replace vector mappings from current chunks; stale fingerprints are refused. Dense search filters the exact IndexFlatIP result set before limiting results.
+- Added real HTTP regression coverage with two cases containing same-name and overlapping-content evidence plus legacy evidence.
+- No reset/reassignment was performed. A test-corpus-only audited reset API is not implemented, so no destructive reset should be claimed.
+
+Verification actually run for this repair:
+
+- `.venv\Scripts\python.exe -m pytest tests\test_data_contract.py -q`: **9 passed**, 2 FastAPI deprecation warnings.
+- `.venv\Scripts\python.exe -m pytest tests\test_retrieval_lexical.py -q`: **9 passed**.
+- Individually: FAISS IndexFlatIP persistence/mapping **passed**; actual BGE embedding/search/provenance **passed** in 53.71 seconds; stale-index rejection **passed**. E5 remains unavailable/skipped as documented above.
+- Full current regression command: `$env:KMP_DUPLICATE_LIB_OK='TRUE'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; .venv\Scripts\python.exe -m pytest -s -q` — **23 passed, 1 skipped, 2 FastAPI deprecation warnings**, 66.46 seconds. This includes the dense case-filter top-1 regression. The skip is unavailable multilingual-e5-large inference. Earlier runs without the documented FAISS workaround hit Windows native DLL initialization failure.
+- Python compilation passed with `.venv\Scripts\python.exe -m compileall -q backend tests scripts`; frontend lint/build and `git diff --check` passed. Browser search workflow was not run.
+
+Remaining limitations: dense rebuild recomputes the full vector index synchronously during ingestion and can add substantial upload latency with BGE-M3. Automatic chunks are character-offset-preserving paragraph windows; page/message-aware structural chunking remains parser-dependent. No test-corpus reset endpoint or audit flow exists. Filesystem permissions are not write-once protection.

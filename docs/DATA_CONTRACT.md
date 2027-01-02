@@ -53,3 +53,18 @@ Defaults can be set with `FORENSIQ_MAX_UPLOAD_BYTES` (512 MiB), `FORENSIQ_MAX_FO
 
 Application-managed successful upload copies are marked read-only after registration. This is an application/filesystem safeguard, not write-once media: a privileged user can change permissions. Folder scanning reads its authorized source in place and does not alter its permissions.
 
+## Retrieval scope and automatic indexing addendum
+
+Search requests use one scope convention across lexical, exact identifier, transliteration fallback and dense retrieval:
+
+- `{"case_id":"<id>"}` searches only that case.
+- Omitted `case_id` searches legacy evidence whose `evidence.case_id IS NULL`; the response identifies this as `legacy_unassigned`.
+- `{"all_cases":true}` opts into cross-case search and the response identifies `all_cases`.
+- Supplying both `case_id` and `all_cases: true` is invalid. Unknown case IDs return 404.
+
+Every returned chunk includes its case ID. Frontend scope selection is also used when uploading evidence: selecting a case assigns new uploads to it; legacy and cross-case selections leave new uploads unassigned. Cross-case is an explicit retrieval choice, not the default.
+
+After registration, ingestion creates stable chunks and rebuilds lexical derived indexes. It attempts to rebuild the local dense index and reports availability in `retrieval_indexing`; unavailable dense inference does not undo evidence registration. Rebuilds replace vector mappings from current chunks, and searches reject stale fingerprints. IndexFlatIP case filtering checks candidates before truncating to the requested limit.
+
+No evidence rows or original files were reset or reassigned during this repair. The application does not provide a test-corpus reset endpoint; an operator must not use manual database deletion as a substitute for a reviewed, case-scoped reset procedure.
+

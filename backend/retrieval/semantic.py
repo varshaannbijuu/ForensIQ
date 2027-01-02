@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import threading
 from datetime import datetime, timezone
@@ -17,6 +18,8 @@ _MODEL_SPECS = {
     "bge-m3": ("FORENSIQ_BGE_M3_PATH", Path("models/bge-m3"), "BAAI/bge-m3"),
     "multilingual-e5-large": ("FORENSIQ_E5_LARGE_PATH", Path("models/multilingual-e5-large"), "intfloat/multilingual-e5-large"),
 }
+_MAPPING_VERSION = "chunk_id-position-v1"
+_NORMALIZATION = "l2-float32-v1"
 
 
 class RetrievalUnavailable(RuntimeError):
@@ -30,6 +33,8 @@ def _model_directory(model_name: str) -> Path:
     path = Path(os.getenv(env_name, str(default))).expanduser().resolve()
     if not path.is_dir():
         raise RetrievalUnavailable(f"Local model directory is missing: {path}")
+    if not any((path / filename).is_file() for filename in ("model.safetensors", "pytorch_model.bin", "model.safetensors.index.json", "pytorch_model.bin.index.json")):
+        raise RetrievalUnavailable(f"Local model weights are missing or incomplete: {path}")
     return path
 
 
@@ -99,23 +104,55 @@ def _normalize_vectors(vectors):
 
 
 def _paths(model_name: str) -> tuple[Path, Path]:
-    model_version = os.getenv("FORENSIQ_" + model_name.upper().replace("-", "_") + "_REVISION", "local-unversioned")
+    model_version = _model_revision(model_name)
     root = Path(os.getenv("FORENSIQ_INDEX_DIR", "data/index")).expanduser().resolve() / model_name / model_version
     return root / "vectors.faiss", root / "index.json"
 
 
+def _model_revision(model_name: str) -> str:
+    env_name = "FORENSIQ_" + model_name.upper().replace("-", "_") + "_REVISION"
+    configured = os.getenv(env_name)
+    if configured:
+        return configured
+    model_dir = Path(os.getenv(_MODEL_SPECS[model_name][0], str(_MODEL_SPECS[model_name][1]))).expanduser()
+    tree_dir = model_dir / ".cache" / "huggingface" / "trees"
+    revisions = sorted(path.stem for path in tree_dir.glob("*.json")) if tree_dir.is_dir() else []
+    return revisions[0] if len(revisions) == 1 else "local-unversioned"
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _chunk_fingerprint(rows) -> str:
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update(str(row["chunk_id"]).encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(row["chunk_text"].encode("utf-8")).digest())
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
 def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
     """Rebuild an exact IndexFlatIP and its stable SQLite position mapping."""
-    try:
-        import faiss
-    except ImportError as error:
-        raise RetrievalUnavailable("FAISS is required for dense retrieval; install faiss-cpu or faiss-gpu.") from error
     with get_connection() as connection:
         rows = connection.execute("""SELECT c.chunk_id,c.chunk_text FROM chunks c
             JOIN evidence e ON e.evidence_id=c.evidence_id ORDER BY c.chunk_id""").fetchall()
     if not rows:
         return {"model": model_name, "indexed_chunks": 0, "status": "empty"}
+    # Check local model availability before loading the native FAISS extension.
+    # This keeps lexical-only deployments independent of FAISS and avoids
+    # unnecessary native initialization during each API upload.
     vectors = encode_documents([row["chunk_text"] for row in rows], model_name)
+    try:
+        import faiss
+    except ImportError as error:
+        raise RetrievalUnavailable("FAISS is required for dense retrieval; install faiss-cpu or faiss-gpu.") from error
     index = faiss.IndexFlatIP(int(vectors.shape[1]))
     index.add(vectors)
     index_path, metadata_path = _paths(model_name)
@@ -123,10 +160,20 @@ def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
     temporary = index_path.with_suffix(".faiss.tmp")
     faiss.write_index(index, str(temporary))
     temporary.replace(index_path)
-    revision = os.getenv("FORENSIQ_" + model_name.upper().replace("-", "_") + "_REVISION", "local-unversioned")
+    revision = _model_revision(model_name)
     index_version = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    metadata = {"model": _MODEL_SPECS[model_name][2], "revision": revision, "dimensions": int(vectors.shape[1]), "index_version": index_version, "chunk_ids": [row["chunk_id"] for row in rows]}
-    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    metadata = {
+        "model": _MODEL_SPECS[model_name][2], "revision": revision,
+        "dimensions": int(vectors.shape[1]), "index_version": index_version,
+        "index_type": "IndexFlatIP", "vector_count": int(index.ntotal),
+        "normalization": _NORMALIZATION, "mapping_version": _MAPPING_VERSION,
+        "chunk_fingerprint": _chunk_fingerprint(rows),
+        "index_sha256": _file_sha256(index_path),
+        "chunk_ids": [row["chunk_id"] for row in rows],
+    }
+    metadata_temporary = metadata_path.with_suffix(".json.tmp")
+    metadata_temporary.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    metadata_temporary.replace(metadata_path)
     with get_connection() as connection:
         connection.execute("""CREATE TABLE IF NOT EXISTS vector_mappings (
             model_name TEXT NOT NULL, model_revision TEXT NOT NULL, index_version TEXT NOT NULL,
@@ -140,24 +187,44 @@ def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
     return {**{key: value for key, value in metadata.items() if key != "chunk_ids"}, "indexed_chunks": len(rows), "index_path": str(index_path)}
 
 
-def search_dense(query: str, model_name: str = "bge-m3", limit: int = 10) -> list[dict[str, Any]]:
+def search_dense(query: str, model_name: str = "bge-m3", limit: int = 10, *, case_id: str | None = None, all_cases: bool = False) -> list[dict[str, Any]]:
     if not 1 <= limit <= 50:
         raise ValueError("limit must be between 1 and 50")
+    index_path, metadata_path = _paths(model_name)
+    if not index_path.is_file() or not metadata_path.is_file():
+        raise RetrievalUnavailable("Dense index is missing; rebuild the local vector index first.")
     try:
         import faiss
     except ImportError as error:
         raise RetrievalUnavailable("FAISS is required for dense retrieval; install faiss-cpu or faiss-gpu.") from error
-    index_path, metadata_path = _paths(model_name)
-    if not index_path.is_file() or not metadata_path.is_file():
-        raise RetrievalUnavailable("Dense index is missing; rebuild the local vector index first.")
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    index = faiss.read_index(str(index_path))
-    if index.ntotal != len(metadata.get("chunk_ids", [])):
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if metadata.get("index_type") != "IndexFlatIP" or metadata.get("normalization") != _NORMALIZATION:
+            raise RetrievalUnavailable("Vector index configuration is incompatible; rebuild the index.")
+        if metadata.get("index_sha256") != _file_sha256(index_path):
+            raise RetrievalUnavailable("Dense index file hash mismatch; the index may be corrupt. Rebuild it.")
+        index = faiss.read_index(str(index_path))
+    except RetrievalUnavailable:
+        raise
+    except Exception as error:
+        raise RetrievalUnavailable("Dense index metadata or FAISS file is invalid; rebuild it.") from error
+    if index.ntotal != metadata.get("vector_count") or index.ntotal != len(metadata.get("chunk_ids", [])):
         raise RetrievalUnavailable("Vector index metadata is inconsistent; rebuild the index.")
+    if getattr(index, "metric_type", None) != faiss.METRIC_INNER_PRODUCT:
+        raise RetrievalUnavailable("Loaded FAISS index is not an inner-product index; rebuild it.")
+    if len(set(metadata["chunk_ids"])) != index.ntotal:
+        raise RetrievalUnavailable("Vector index metadata contains duplicate chunk IDs; rebuild the index.")
+    with get_connection() as connection:
+        current_rows = connection.execute("""SELECT c.chunk_id,c.chunk_text FROM chunks c
+            JOIN evidence e ON e.evidence_id=c.evidence_id ORDER BY c.chunk_id""").fetchall()
+    if _chunk_fingerprint(current_rows) != metadata.get("chunk_fingerprint"):
+        raise RetrievalUnavailable("Dense index is stale because source chunks changed; rebuild it.")
     vectors = encode_query(query, model_name)
     if index.d != vectors.shape[1]:
         raise RetrievalUnavailable("Dense index dimension does not match the query model.")
-    scores, positions = index.search(vectors, min(limit, index.ntotal))
+    # IndexFlatIP is exact; retrieve all positions so filtering cannot discard
+    # an in-scope result merely because out-of-scope vectors ranked higher.
+    scores, positions = index.search(vectors, index.ntotal)
     found = []
     with get_connection() as connection:
         mapping_rows = connection.execute("""SELECT vector_position,chunk_id FROM vector_mappings
@@ -166,17 +233,25 @@ def search_dense(query: str, model_name: str = "bge-m3", limit: int = 10) -> lis
         if len(mapping_rows) != index.ntotal:
             raise RetrievalUnavailable("Vector-to-chunk mapping is missing or stale; rebuild the index.")
         position_map = {int(row["vector_position"]): row["chunk_id"] for row in mapping_rows}
-        for rank, (position, score) in enumerate(zip(positions[0], scores[0]), 1):
+        if metadata.get("mapping_version") != _MAPPING_VERSION or len(position_map) != index.ntotal:
+            raise RetrievalUnavailable("Vector-to-chunk mapping version is invalid; rebuild the index.")
+        scoped_rank = 0
+        for position, score in zip(positions[0], scores[0]):
             if position < 0:
                 continue
             chunk_id = position_map.get(int(position))
             if chunk_id != metadata["chunk_ids"][int(position)]:
                 raise RetrievalUnavailable("Vector-to-chunk mapping does not match the stored index; rebuild it.")
-            row = connection.execute("""SELECT c.chunk_id,c.evidence_id,e.file_name,e.sha256 AS file_sha256,
+            row = connection.execute("""SELECT c.chunk_id,c.evidence_id,e.case_id,e.file_name,e.sha256 AS file_sha256,
                 e.source_reference,c.chunk_text,c.page_number,c.message_number,c.char_offset_start,
                 c.char_offset_end,c.extraction_id FROM chunks c JOIN evidence e ON e.evidence_id=c.evidence_id
                 WHERE c.chunk_id=?""", (chunk_id,)).fetchone()
             if row is None:
                 continue
-            found.append({**dict(row), "branch": "dense", "rank": rank, "score": float(score), "embedding_model": metadata["model"], "embedding_model_version": metadata["revision"], "index_version": metadata["index_version"]})
+            if not all_cases and row["case_id"] != case_id:
+                continue
+            scoped_rank += 1
+            found.append({**dict(row), "branch": "dense", "rank": scoped_rank, "score": float(score), "embedding_model": metadata["model"], "embedding_model_version": metadata["revision"], "index_version": metadata["index_version"]})
+            if len(found) >= limit:
+                break
     return found

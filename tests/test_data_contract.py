@@ -79,6 +79,12 @@ def live_api(tmp_path, monkeypatch):
     uploads = tmp_path / "http-incoming"
     monkeypatch.setattr(registry, "DATABASE_PATH", db)
     monkeypatch.setattr(main, "UPLOAD_DIR", uploads)
+    # HTTP contract tests keep dense inference out of the API thread; model
+    # lifecycle is covered separately in test_retrieval_models.py.
+    monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "no-http-test-model"))
+    monkeypatch.setenv("FORENSIQ_INDEX_DIR", str(tmp_path / "no-http-test-index"))
+    from backend.retrieval import semantic
+    monkeypatch.setattr(semantic, "_MODELS", {})
     with LocalHttpApp(main.app) as client:
         yield client, db, uploads
 
@@ -184,6 +190,10 @@ def test_case_and_provenance_api(tmp_path, monkeypatch):
     monkeypatch.setattr(registry, "DATABASE_PATH", db)
     monkeypatch.setattr(main, "UPLOAD_DIR", uploads)
     monkeypatch.setattr(main, "SCAN_ROOTS", ())
+    monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "no-api-test-model"))
+    monkeypatch.setenv("FORENSIQ_INDEX_DIR", str(tmp_path / "no-api-test-index"))
+    from backend.retrieval import semantic
+    monkeypatch.setattr(semantic, "_MODELS", {})
     registry.initialize_database()
     uploads.mkdir()
     created = main.create_case_endpoint({"case_name": "API case"})
@@ -194,7 +204,7 @@ def test_case_and_provenance_api(tmp_path, monkeypatch):
     evidence_id = response["evidence_id"]
     assert main.get_case_evidence_endpoint(case_id)[0]["evidence_id"] == evidence_id
     assert len(main.get_evidence_extractions_endpoint(evidence_id)) == 1
-    assert main.get_evidence_chunks_endpoint(evidence_id) == []
+    assert main.get_evidence_chunks_endpoint(evidence_id)[0]["chunk_text"] == "hello forensic world"
     with pytest.raises(main.HTTPException) as missing:
         main.get_case_evidence_endpoint("missing")
     assert missing.value.status_code == 404
@@ -209,6 +219,10 @@ def test_upload_limits_read_only_duplicate_policy_and_scan_allowlist(tmp_path, m
     monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
     monkeypatch.setattr(main, "MAX_FOLDER_BYTES", 8)
     monkeypatch.setattr(main, "MAX_FOLDER_FILES", 2)
+    monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "no-api-test-model"))
+    monkeypatch.setenv("FORENSIQ_INDEX_DIR", str(tmp_path / "no-api-test-index"))
+    from backend.retrieval import semantic
+    monkeypatch.setattr(semantic, "_MODELS", {})
     registry.initialize_database()
 
     with pytest.raises(main.HTTPException) as too_large:
@@ -259,17 +273,9 @@ def test_real_http_case_evidence_extractions_chunks_and_provenance(live_api):
 
     extractions = client.json("GET", f"/api/evidence/{evidence_id}/extractions")
     extraction = extractions[0]
-    chunk = registry.add_chunk(
-        evidence_id=evidence_id,
-        extraction_id=extraction["extraction_id"],
-        chunk_text="Evidence phrase 42",
-        chunk_number=0,
-        char_offset_start=0,
-        char_offset_end=len("Evidence phrase 42"),
-        db_path=db,
-    )
+    assert extraction["extracted_text"] == "Evidence phrase 42"
     chunks = client.json("GET", f"/api/evidence/{evidence_id}/chunks")
-    assert chunks[0]["chunk_id"] == chunk["chunk_id"]
+    assert chunks and chunks[0]["chunk_text"] == extraction["extracted_text"]
     provenance = client.json("GET", f"/api/evidence/{evidence_id}/provenance")
     envelope = EvidenceChunkContract.model_validate(provenance["chunks"][0])
     assert envelope.evidence.sha256 == uploaded["sha256"]
@@ -306,8 +312,10 @@ def test_real_http_legacy_unassigned_and_integrity_verification(live_api, tmp_pa
     assert modified["stored_sha256"] != modified["current_sha256"]
 
 
-def test_real_http_lexical_search_and_provenance(live_api):
+def test_real_http_lexical_search_and_provenance(live_api, monkeypatch, tmp_path):
     client, _db, _uploads = live_api
+    monkeypatch.setenv("FORENSIQ_BGE_M3_PATH", str(tmp_path / "deliberately-missing-model"))
+    monkeypatch.setenv("FORENSIQ_INDEX_DIR", str(tmp_path / "deliberately-missing-index"))
     client.upload("search-note.txt", "Malappuram message contact 5550199".encode())
     rebuilt = client.json("POST", "/api/search/rebuild", {})
     assert rebuilt["status"] == "ready" and rebuilt["indexed_chunks"] == 1
@@ -317,5 +325,29 @@ def test_real_http_lexical_search_and_provenance(live_api):
     assert result["results"][0]["chunk_id"]
     client.json("POST", "/api/search", {"query": "  "}, expected=422)
     unavailable = client.json("POST", "/api/search/rebuild-vectors", {}, expected=503)
-    assert "FAISS is required" in unavailable["detail"]
+    assert any(message in unavailable["detail"] for message in (
+        "FAISS is required", "Local model directory is missing", "Local model weights are missing or incomplete",
+    ))
+
+
+def test_real_http_search_is_case_isolated_and_legacy_is_explicit(live_api):
+    client, _db, _uploads = live_api
+    case_a = client.json("POST", "/api/cases", {"case_name": "Isolation A"}, expected=201)["case_id"]
+    case_b = client.json("POST", "/api/cases", {"case_name": "Isolation B"}, expected=201)["case_id"]
+    client.upload("same-name.txt", b"shared phrase alpha marker", case_a)
+    client.upload("same-name.txt", b"shared phrase beta marker", case_b)
+    client.upload("same-name.txt", b"shared phrase legacy marker")
+
+    only_a = client.json("POST", "/api/search", {"query": "shared phrase", "case_id": case_a})
+    only_b = client.json("POST", "/api/search", {"query": "shared phrase", "case_id": case_b})
+    legacy = client.json("POST", "/api/search", {"query": "shared phrase"})
+    all_cases = client.json("POST", "/api/search", {"query": "shared phrase", "all_cases": True})
+
+    assert only_a["results"] and {row["case_id"] for row in only_a["results"]} == {case_a}
+    assert only_b["results"] and {row["case_id"] for row in only_b["results"]} == {case_b}
+    assert legacy["results"] and {row["case_id"] for row in legacy["results"]} == {None}
+    assert {row["case_id"] for row in all_cases["results"]} == {case_a, case_b, None}
+    assert only_a["scope"]["kind"] == "case"
+    assert legacy["scope"]["kind"] == "legacy_unassigned"
+    assert all_cases["scope"]["kind"] == "all_cases"
 
