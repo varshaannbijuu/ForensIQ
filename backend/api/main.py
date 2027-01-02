@@ -3,9 +3,12 @@ import uuid
 import json
 import os
 import logging
+import threading
+import time
 from pathlib import Path, PurePosixPath
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.evidence.hash_verifier import calculate_sha256
@@ -62,6 +65,22 @@ MAX_FOLDER_BYTES = int(os.getenv("FORENSIQ_MAX_FOLDER_BYTES", str(2 * 1024 * 102
 MAX_FOLDER_FILES = int(os.getenv("FORENSIQ_MAX_FOLDER_FILES", "1000"))
 SCAN_ROOTS = tuple(Path(value).expanduser().resolve() for value in os.getenv("FORENSIQ_SCAN_ROOTS", "").split(os.pathsep) if value.strip())
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# Uploads run in worker threads so the API stays responsive. Ingestion is still
+# one file at a time, which keeps the SHA-256 duplicate check race-free.
+_INGEST_LOCK = threading.Lock()
+_UPLOAD_PROGRESS: dict[str, dict] = {}
+_MAX_TRACKED_UPLOADS = 50
+
+
+def _report_progress(upload_id: str | None, **fields) -> None:
+    """Publish transient folder-upload progress; never part of evidence records."""
+    if not upload_id:
+        return
+    previous = _UPLOAD_PROGRESS.pop(upload_id, {})
+    _UPLOAD_PROGRESS[upload_id] = {**previous, **fields}
+    while len(_UPLOAD_PROGRESS) > _MAX_TRACKED_UPLOADS:
+        _UPLOAD_PROGRESS.pop(next(iter(_UPLOAD_PROGRESS)))
 
 
 @app.on_event("startup")
@@ -133,7 +152,51 @@ def search_evidence(payload: dict):
     return {"status": "completed", "query": query, **results}
 
 
-def process_evidence_file(destination: Path, original_name: str, case_id: str | None = None, *, folder_id: str | None = None, folder_name: str | None = None, folder_source_reference: str | None = None, relative_path: str | None = None, folder_ingestion_type: str = "upload"):
+@app.get("/api/upload-progress/{upload_id}")
+async def get_upload_progress(upload_id: str):
+    progress = _UPLOAD_PROGRESS.get(upload_id)
+    if progress is None:
+        raise HTTPException(status_code=404, detail="No progress recorded for this upload.")
+    return progress
+
+
+def index_ingested_evidence(context: str) -> dict:
+    """Refresh derived indexes once for everything registered so far.
+
+    Dense failure is reported as a branch status and never rolls back the
+    original or extracted evidence. Unchanged chunks keep their stored vectors.
+    """
+    lexical_status = "unavailable"
+    dense_status = "unavailable"
+    try:
+        lexical_status = str(rebuild_lexical_indexes()["indexed_chunks"])
+    except Exception:
+        logger.exception("Automatic lexical indexing failed for %s", context)
+    try:
+        from backend.retrieval.semantic import rebuild_vector_index
+        dense_status = str(rebuild_vector_index(reuse_vectors=True).get("indexed_chunks", 0))
+    except RetrievalUnavailable as error:
+        dense_status = f"unavailable: {error}"
+    except Exception:
+        logger.exception("Automatic dense indexing failed for %s", context)
+        dense_status = "unavailable: index build failed"
+    return {"lexical": lexical_status, "dense": dense_status}
+
+
+def process_evidence_file(destination: Path, original_name: str, case_id: str | None = None):
+    """Ingest and immediately index one evidence file."""
+    result = ingest_evidence_file(destination, original_name, case_id)
+    if result["status"] == "success":
+        result["retrieval_indexing"] = index_ingested_evidence(result["evidence_id"])
+    return result
+
+
+def ingest_evidence_file(destination: Path, original_name: str, case_id: str | None = None, **folder_fields):
+    with _INGEST_LOCK:
+        return _ingest_evidence_file(destination, original_name, case_id, **folder_fields)
+
+
+def _ingest_evidence_file(destination: Path, original_name: str, case_id: str | None = None, *, folder_id: str | None = None, folder_name: str | None = None, folder_source_reference: str | None = None, relative_path: str | None = None, folder_ingestion_type: str = "upload"):
     """Hash, classify, extract and register one evidence file."""
 
     file_hash = calculate_sha256(str(destination))
@@ -184,23 +247,6 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
         f"Uploaded and processed {original_name}",
     )
 
-    # Ingestion owns initial derived indexing. Dense failure is reported as a
-    # branch status and never rolls back the original or extracted evidence.
-    lexical_status = "unavailable"
-    dense_status = "unavailable"
-    try:
-        lexical_status = str(rebuild_lexical_indexes()["indexed_chunks"])
-    except Exception:
-        logger.exception("Automatic lexical indexing failed for %s", evidence_id)
-    try:
-        from backend.retrieval.semantic import rebuild_vector_index
-        dense_status = str(rebuild_vector_index().get("indexed_chunks", 0))
-    except RetrievalUnavailable as error:
-        dense_status = f"unavailable: {error}"
-    except Exception:
-        logger.exception("Automatic dense indexing failed for %s", evidence_id)
-        dense_status = "unavailable: index build failed"
-
     return {
         "status": "success",
         "evidence_id": evidence_id,
@@ -209,7 +255,6 @@ def process_evidence_file(destination: Path, original_name: str, case_id: str | 
         "classification": classification,
         "metadata": metadata,
         "extraction": extraction,
-        "retrieval_indexing": {"lexical": lexical_status, "dense": dense_status},
     }
 
 
@@ -244,7 +289,7 @@ async def upload_evidence(file: UploadFile = File(...), case_id: str | None = Fo
                     raise HTTPException(status_code=413, detail="File exceeds the configured upload limit.")
                 output.write(chunk)
 
-        result = process_evidence_file(destination, original_name, case_id)
+        result = await run_in_threadpool(process_evidence_file, destination, original_name, case_id)
         if result["status"] == "success":
             destination.chmod(destination.stat().st_mode & ~0o222)
 
@@ -285,11 +330,23 @@ async def upload_evidence(file: UploadFile = File(...), case_id: str | None = Fo
         await file.close()
 
 
+def _folder_item_error(error: Exception) -> str:
+    """Explain a per-file failure without exposing internal paths."""
+    if isinstance(error, ValueError) and str(error) in {"Invalid relative file path.", "Drive paths are not allowed."}:
+        return str(error)
+    if isinstance(error, PermissionError):
+        return "Access to the stored file was denied."
+    if isinstance(error, OSError):
+        return "The file could not be written or read (check its name, path length and free disk space)."
+    return f"File could not be processed ({type(error).__name__}). See the backend log."
+
+
 @app.post("/api/upload-folder")
 async def upload_folder(
     files: list[UploadFile] = File(...),
     relative_paths: list[str] = Form(...),
     case_id: str | None = Form(default=None),
+    upload_id: str | None = Form(default=None, max_length=64),
 ):
     if not files:
         raise HTTPException(
@@ -319,9 +376,23 @@ async def upload_folder(
     duplicates = []
     failed = []
     total_bytes = 0
+    # Direct (non-HTTP) callers receive the Form default object, not a string.
+    upload_id = upload_id if isinstance(upload_id, str) else None
+    _report_progress(upload_id, phase="extracting", files_total=len(files), files_done=0, current_file=None)
+
+    async def index_batch():
+        """Index the whole batch once; later files never re-embed earlier ones."""
+        if not processed:
+            return None
+        _report_progress(upload_id, phase="indexing", current_file=None)
+        status = await run_in_threadpool(index_ingested_evidence, f"folder {folder_id}")
+        for item in processed:
+            item["retrieval_indexing"] = status
+        return status
 
     try:
-        for uploaded_file, relative_path in zip(files, relative_paths):
+        for position, (uploaded_file, relative_path) in enumerate(zip(files, relative_paths)):
+            _report_progress(upload_id, files_done=position, current_file=PurePosixPath(relative_path.replace("\\", "/")).name)
             destination = None
             file_bytes = 0
 
@@ -361,7 +432,8 @@ async def upload_folder(
                             raise HTTPException(status_code=413, detail="Folder exceeds the configured total-size limit.")
                         output.write(chunk)
 
-                result = process_evidence_file(
+                result = await run_in_threadpool(
+                    ingest_evidence_file,
                     destination,
                     safe_path.name,
                     case_id,
@@ -385,11 +457,12 @@ async def upload_folder(
                     destination.chmod(destination.stat().st_mode | 0o200)
                     destination.unlink()
                 raise
-            except Exception:
+            except Exception as error:
                 logger.exception("A folder upload item failed")
                 failed.append({
                     "file_name": uploaded_file.filename,
-                    "error": "File could not be processed.",
+                    "relative_path": relative_path,
+                    "error": _folder_item_error(error),
                 })
 
                 if destination and destination.exists():
@@ -398,9 +471,14 @@ async def upload_folder(
             finally:
                 await uploaded_file.close()
 
+        _report_progress(upload_id, files_done=len(files))
+        indexing = await index_batch()
+        _report_progress(upload_id, phase="completed")
+
         return {
             "status": "completed",
             "folder_id": folder_id,
+            "retrieval_indexing": indexing,
             "files_processed": len(processed),
             "duplicates_detected": len(duplicates),
             "files_failed": len(failed),
@@ -410,8 +488,12 @@ async def upload_folder(
         }
 
     except HTTPException:
+        # Files registered before the limit was hit remain evidence: index them.
+        await index_batch()
+        _report_progress(upload_id, phase="failed")
         raise
     except Exception:
+        _report_progress(upload_id, phase="failed")
         logger.exception("Folder upload processing failed")
         raise HTTPException(status_code=500, detail="Folder upload processing failed.")
 

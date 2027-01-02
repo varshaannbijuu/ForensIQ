@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import logging
 import os
 import threading
 from datetime import datetime, timezone
@@ -12,7 +13,9 @@ from typing import Any
 
 from backend.evidence.evidence_registry import get_connection
 
+logger = logging.getLogger("forensiq.semantic")
 _MODEL_LOCK = threading.Lock()
+_REBUILD_LOCK = threading.Lock()
 _MODELS: dict[str, Any] = {}
 _MODEL_SPECS = {
     "bge-m3": ("FORENSIQ_BGE_M3_PATH", Path("models/bge-m3"), "BAAI/bge-m3"),
@@ -164,8 +167,68 @@ def indexed_models() -> list[str]:
     return sorted(models)
 
 
-def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
-    """Rebuild an exact IndexFlatIP and its stable SQLite position mapping."""
+def _reusable_vectors(model_name: str, rows) -> dict[str, Any]:
+    """Return stored vectors by chunk ID, or {} unless they are provably current.
+
+    The stored fingerprint covers every indexed chunk ID and its text, so a
+    match proves none of those chunks changed since they were embedded. Any
+    doubt (missing, corrupt, edited, deleted, other model) means a full encode.
+    """
+    index_path, metadata_path = _paths(model_name)
+    if not index_path.is_file() or not metadata_path.is_file():
+        return {}
+    try:
+        import faiss
+
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        stored_ids = metadata["chunk_ids"]
+        current = {row["chunk_id"]: row for row in rows}
+        if (
+            metadata["model"] != _MODEL_SPECS[model_name][2]
+            or metadata["revision"] != _model_revision(model_name)
+            or metadata["index_type"] != "IndexFlatIP"
+            or metadata["normalization"] != _NORMALIZATION
+            or metadata["mapping_version"] != _MAPPING_VERSION
+            or any(chunk_id not in current for chunk_id in stored_ids)
+            or _chunk_fingerprint([current[chunk_id] for chunk_id in stored_ids]) != metadata["chunk_fingerprint"]
+            or _file_sha256(index_path) != metadata["index_sha256"]
+        ):
+            return {}
+        index = faiss.read_index(str(index_path))
+        if index.ntotal != len(stored_ids) or len(set(stored_ids)) != len(stored_ids):
+            return {}
+        return dict(zip(stored_ids, index.reconstruct_n(0, index.ntotal)))
+    except Exception:
+        logger.warning("Stored vectors for %s cannot be reused; re-encoding all chunks.", model_name, exc_info=True)
+        return {}
+
+
+def _encode_rows(rows, model_name: str, reuse_vectors: bool):
+    reusable = _reusable_vectors(model_name, rows) if reuse_vectors else {}
+    pending = [row for row in rows if row["chunk_id"] not in reusable]
+    encoded = encode_documents([row["chunk_text"] for row in pending], model_name)
+    if not reusable:
+        return encoded, len(pending)
+    import numpy as np
+
+    new_vectors = {row["chunk_id"]: vector for row, vector in zip(pending, encoded)}
+    return np.stack([
+        reusable[row["chunk_id"]] if row["chunk_id"] in reusable else new_vectors[row["chunk_id"]]
+        for row in rows
+    ]).astype(np.float32), len(pending)
+
+
+def rebuild_vector_index(model_name: str = "bge-m3", *, reuse_vectors: bool = False) -> dict[str, Any]:
+    """Rebuild an exact IndexFlatIP and its stable SQLite position mapping.
+
+    With ``reuse_vectors`` only chunks absent from a verified existing index are
+    embedded; otherwise every chunk is encoded again.
+    """
+    with _REBUILD_LOCK:
+        return _rebuild_vector_index(model_name, reuse_vectors)
+
+
+def _rebuild_vector_index(model_name: str, reuse_vectors: bool) -> dict[str, Any]:
     with get_connection() as connection:
         _ensure_index_state(connection)
         connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (model_name, "rebuilding", "Vector index rebuild is in progress.", datetime.now(timezone.utc).isoformat()))
@@ -185,7 +248,7 @@ def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
     # Check local model availability before loading the native FAISS extension.
     # This keeps lexical-only deployments independent of FAISS and avoids
     # unnecessary native initialization during each API upload.
-    vectors = encode_documents([row["chunk_text"] for row in rows], model_name)
+    vectors, encoded_chunks = _encode_rows(rows, model_name, reuse_vectors)
     try:
         import faiss
     except ImportError as error:
@@ -223,7 +286,7 @@ def rebuild_vector_index(model_name: str = "bge-m3") -> dict[str, Any]:
         connection.executemany("INSERT OR REPLACE INTO retrieval_indexes VALUES (?,?,?,?,?,?)", [(row["chunk_id"], _MODEL_SPECS[model_name][2], revision, int(vectors.shape[1]), index_version, datetime.now(timezone.utc).isoformat()) for row in rows])
         _ensure_index_state(connection)
         connection.execute("INSERT OR REPLACE INTO retrieval_index_state VALUES (?,?,?,?)", (model_name, "ready", "", datetime.now(timezone.utc).isoformat()))
-    return {**{key: value for key, value in metadata.items() if key != "chunk_ids"}, "indexed_chunks": len(rows), "index_path": str(index_path)}
+    return {**{key: value for key, value in metadata.items() if key != "chunk_ids"}, "indexed_chunks": len(rows), "encoded_chunks": encoded_chunks, "index_path": str(index_path)}
 
 
 def search_dense(query: str, model_name: str = "bge-m3", limit: int = 10, *, case_id: str | None = None, all_cases: bool = False) -> list[dict[str, Any]]:

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -39,6 +39,33 @@ function parseObject(value) {
   }
 }
 
+async function readUploadResponse(response, fallback) {
+  const result = await response.json().catch(() => null);
+  if (response.ok && result) return result;
+  const detail = typeof result?.detail === "string" ? result.detail : result?.detail?.[0]?.msg;
+  throw new Error(detail || `${fallback} (HTTP ${response.status})`);
+}
+
+function uploadErrorMessage(error) {
+  // fetch() rejects with a bare TypeError when the connection is lost.
+  return error instanceof TypeError
+    ? "Lost connection to the backend during upload. Files handled before this may already be registered; check that FastAPI is running, then refresh before retrying."
+    : error.message;
+}
+
+function describeUploadProgress(progress, fileCount, startedAt) {
+  const elapsed = `${Math.round((Date.now() - startedAt) / 1000)}s elapsed`;
+  if (progress?.phase === "extracting") {
+    const current = progress.current_file ? `: ${progress.current_file}` : "";
+    return `Hashing and extracting, ${progress.files_done} of ${progress.files_total} files done${current} (${elapsed})`;
+  }
+  if (progress?.phase === "indexing") {
+    return `All ${progress.files_total} files handled. Building the search index and BGE-M3 embeddings (${elapsed})`;
+  }
+  if (progress?.phase === "completed") return `Finishing up (${elapsed})`;
+  return `Sending ${fileCount} files to the backend (${elapsed})`;
+}
+
 function App() {
   const [activeTab, setActiveTab] = useState("Extract");
   const [evidence, setEvidence] = useState([]);
@@ -49,6 +76,7 @@ function App() {
   const [selected, setSelected] = useState(null);
   const [folderEvidenceIds, setFolderEvidenceIds] = useState([]);
   const [loading, setLoading] = useState(false);
+  const uploadMenuRef = useRef(null);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
   const [search, setSearch] = useState("");
@@ -114,6 +142,10 @@ function App() {
     };
   }, [loadData]);
 
+  function closeUploadMenu() {
+    if (uploadMenuRef.current) uploadMenuRef.current.open = false;
+  }
+
   async function uploadFile(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -132,11 +164,7 @@ function App() {
         body: formData,
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.detail || "Upload failed.");
-      }
+      const result = await readUploadResponse(response, "Upload failed.");
 
       if (result.duplicate_detected) {
         const existing = result.existing_records?.[0];
@@ -161,10 +189,11 @@ function App() {
         setActiveTab("Extract");
       }
     } catch (error) {
-      setMessage(error.message);
+      setMessage(uploadErrorMessage(error));
       setMessageType("error");
     } finally {
       setLoading(false);
+      closeUploadMenu();
       event.target.value = "";
     }
   }
@@ -175,8 +204,32 @@ function App() {
     if (files.length === 0) return;
 
     setLoading(true);
-    setMessage(`Uploading and processing ${files.length} folder files...`);
     setMessageType("info");
+
+    const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const startedAt = Date.now();
+    let progress = null;
+    let polling = false;
+    let finished = false;
+    setMessage(describeUploadProgress(progress, files.length, startedAt));
+    const timer = window.setInterval(async () => {
+      setMessage(describeUploadProgress(progress, files.length, startedAt));
+      if (polling) return;
+      polling = true;
+      try {
+        // 404 until the backend has received the whole request body.
+        const response = await fetch(`${API}/api/upload-progress/${uploadId}`);
+        if (response.ok && !finished) progress = await response.json();
+      } catch {
+        // Progress is advisory; the upload request reports real failures.
+      } finally {
+        polling = false;
+      }
+    }, 1000);
+    const stopProgress = () => {
+      finished = true;
+      window.clearInterval(timer);
+    };
 
     try {
       const formData = new FormData();
@@ -191,32 +244,43 @@ function App() {
       });
       if (retrievalScope !== "legacy" && retrievalScope !== "all") formData.append("case_id", retrievalScope);
 
+      formData.append("upload_id", uploadId);
+
       const response = await fetch(`${API}/api/upload-folder`, {
         method: "POST",
         body: formData,
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.detail || "Folder upload failed.");
-      }
+      const result = await readUploadResponse(response, "Folder upload failed.");
+      stopProgress();
 
       const uploadedIds = (result.processed_files || [])
         .map((file) => file.evidence_id)
         .filter(Boolean);
 
-      setFolderEvidenceIds(uploadedIds);
+      setFolderEvidenceIds((previous) => [...previous, ...uploadedIds]);
 
-      setMessage(
-        `Folder processing completed. ` +
-        `${result.files_processed} processed, ` +
-        `${result.duplicates_detected} duplicates, ` +
-        `${result.files_failed} failed.`
-      );
+      const notSearchable = (result.processed_files || [])
+        .filter((file) => file.extraction?.extraction_status !== "success");
+      const indexing = result.retrieval_indexing;
+      const indexProblems = ["lexical", "dense"]
+        .filter((branch) => indexing?.[branch]?.startsWith("unavailable"))
+        .map((branch) => `${branch} index ${indexing[branch]}`);
+      const failures = (result.failed_files || [])
+        .map((file) => `${file.relative_path || file.file_name}: ${file.error}`);
+
+      setMessage([
+        `Folder upload complete. Files checked: ${result.files_processed + result.duplicates_detected + result.files_failed} · ` +
+          `Newly processed: ${result.files_processed} · Duplicates detected: ${result.duplicates_detected} · Failed: ${result.files_failed}.`,
+        result.duplicates_detected > 0 && "Duplicates are already registered as evidence and were not imported again.",
+        failures.length && `Failed files: ${failures.join("; ")}`,
+        notSearchable.length && `Stored but not searchable (no text extracted): ${notSearchable
+          .map((file) => `${file.file_name} (${file.extraction?.error || "unknown reason"})`).join(", ")}.`,
+        indexProblems.length && `Indexing problem: ${indexProblems.join("; ")}. Evidence is safe; retry with the index rebuild.`,
+      ].filter(Boolean).join(" "));
 
       setMessageType(
-        result.files_failed > 0 || result.duplicates_detected > 0
+        failures.length || notSearchable.length || indexProblems.length || result.duplicates_detected > 0
           ? "warning"
           : "success"
       );
@@ -241,10 +305,12 @@ function App() {
         console.error("Files that failed processing:", result.failed_files);
       }
     } catch (error) {
-      setMessage(error.message);
+      setMessage(uploadErrorMessage(error));
       setMessageType("error");
     } finally {
+      stopProgress();
       setLoading(false);
+      closeUploadMenu();
       event.target.value = "";
     }
   }
@@ -487,6 +553,10 @@ function App() {
     folderEvidenceIds.includes(item.evidence_id)
   );
 
+  const storedFolderCount = evidenceFolders.reduce(
+    (total, folder) => total + folder.evidence_count, 0
+  );
+
   const extracted = selected?.extracted_content;
   const extractionObject = parseObject(extracted);
 
@@ -597,7 +667,7 @@ function App() {
             </div>
 
             <div className="upload-actions">
-              <details className="upload-dropdown">
+              <details className="upload-dropdown" ref={uploadMenuRef}>
                 <summary className="upload-dropdown-trigger">
                   <span>
                     {loading ? "Processing..." : "Upload Evidence"}
@@ -629,6 +699,7 @@ function App() {
                       multiple
                       webkitdirectory=""
                       directory=""
+                      onClick={closeUploadMenu}
                       onChange={uploadFolder}
                       disabled={loading}
                     />
@@ -642,6 +713,7 @@ function App() {
                     <input
                       type="file"
                       hidden
+                      onClick={closeUploadMenu}
                       onChange={uploadFile}
                       disabled={loading}
                     />
@@ -992,14 +1064,13 @@ function App() {
           <section className="content-panel folder-files-panel">
             <div className="evidence-heading">
               <div>
-                <span className="eyebrow">FOLDER UPLOAD</span>
-                <h3>Uploaded Folder Files</h3>
+                <span className="eyebrow">FOLDER EVIDENCE</span>
+                <h3>Managed Evidence Folders</h3>
               </div>
 
-              <span>{folderEvidence.length} files</span>
+              <span>{storedFolderCount} documents stored in {evidenceFolders.length} folder{evidenceFolders.length === 1 ? "" : "s"}</span>
             </div>
 
-            <h4>Managed evidence folders</h4>
             {evidenceFolders.length === 0 ? <p className="empty-text">No imported evidence folders.</p> : evidenceFolders.map((folder) => (
               <article className="metadata-item" key={folder.folder_id}>
                 <div className="evidence-heading">
@@ -1011,9 +1082,10 @@ function App() {
               </article>
             ))}
 
+            <h4>New folder files added this session: {folderEvidence.length}</h4>
             {folderEvidence.length === 0 ? (
               <p className="empty-text">
-                No folder files uploaded in this session yet.
+                No new folder files added since this page was opened. Duplicates are not counted here.
               </p>
             ) : (
               <div className="file-list folder-file-list">
